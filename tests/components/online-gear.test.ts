@@ -357,6 +357,43 @@ describe('多厂商接入：别家的 key 也要真能用', () => {
     expect(calls.filter((c) => c.url.includes('gear=precise'))).toHaveLength(0);
   });
 
+  it('选了「其他」：地址输入框自动出现，不能让人撞上「找不到能填的框」', async () => {
+    const calls: Call[] = [];
+    stubAll(calls);
+    const { w } = mountWith();
+    await search(w, '余华有什么书');
+    await openPrecise(w);
+
+    expect(w.find('[aria-label="接口地址"]').exists()).toBe(false);
+    await w.find('.key-select').setValue('custom');
+    await flushPromises();
+    expect(w.find('[aria-label="接口地址"]').exists()).toBe(true);
+  });
+
+  it('选了「其他」：模型名提示要说「必填」，不能写「留空用默认（）」', async () => {
+    const calls: Call[] = [];
+    stubAll(calls);
+    const { w } = mountWith();
+    await search(w, '余华有什么书');
+    await openPrecise(w);
+
+    await w.find('.key-select').setValue('custom');
+    await flushPromises();
+    const ph = w.find('[aria-label="模型名"]').attributes('placeholder') ?? '';
+    expect(ph).toContain('必填');
+  });
+
+  it('已知厂商：提示只出现一次「留空用默认」，不能套成两层括号', async () => {
+    const calls: Call[] = [];
+    stubAll(calls);
+    const { w } = mountWith();
+    await search(w, '余华有什么书');
+    await openPrecise(w);
+
+    const ph = w.find('[aria-label="模型名"]').attributes('placeholder') ?? '';
+    expect(ph).toBe('留空用默认（glm-4-flash）');
+  });
+
   it('换厂商后重搜，请求头跟着换：不会拿上一家的结果冒充', async () => {
     const calls: Call[] = [];
     stubAll(calls);

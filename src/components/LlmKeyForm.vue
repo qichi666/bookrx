@@ -34,14 +34,26 @@ const providers = ref<LlmProvider[]>([]);
 const providerId = ref(props.config.providerId);
 const modelDraft = ref(props.config.model);
 const baseUrlDraft = ref(props.config.baseUrl);
-const customAddress = ref(props.config.baseUrl.length > 0);
+const customAddress = ref(
+  props.config.baseUrl.length > 0 || props.config.providerId === 'custom',
+);
 
 const current = computed<LlmProvider | null>(
   () => providers.value.find((p) => p.id === providerId.value) ?? null,
 );
 const isCustom = computed(() => providerId.value === 'custom');
 const keyHint = computed(() => current.value?.keyHint ?? '从厂商控制台复制 API key');
-const modelPlaceholder = computed(() => current.value?.defaultModel ?? '例如 glm-4-flash');
+/**
+ * 模型名输入框的提示。
+ *
+ * 已知厂商：留空就用表里的默认模型（服务端会补上），所以写成「留空用默认（…）」。
+ * 选「其他」时没有默认可借，留空就是错的——这时必须明说「必填」。
+ */
+const modelPlaceholder = computed(() => {
+  const m = current.value?.defaultModel ?? '';
+  if (m.length === 0) return '必填：模型名，例如 glm-4-flash';
+  return `留空用默认（${m}）`;
+});
 
 /** 取厂商表；已经取过就不再取 */
 async function ensureProviders(): Promise<void> {
@@ -64,7 +76,9 @@ void ensureProviders();
 function onProviderChange(): void {
   modelDraft.value = '';
   baseUrlDraft.value = '';
-  customAddress.value = false;
+  // 选了「其他」就必须填地址：这时直接把地址框亮出来，
+  // 否则用户会撞上「得填接口地址」的错误提示，却看不到能填的输入框。
+  customAddress.value = providerId.value === 'custom';
 }
 
 function submit(): void {
@@ -129,7 +143,7 @@ function submit(): void {
         class="key-input"
         type="text"
         autocomplete="off"
-        :placeholder="`留空用默认（${modelPlaceholder}）`"
+        :placeholder="modelPlaceholder"
         aria-label="模型名"
       />
     </label>
