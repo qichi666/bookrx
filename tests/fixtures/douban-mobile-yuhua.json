@@ -1,0 +1,111 @@
+{
+ "subjects": {
+  "items": [
+   {
+    "layout": "person",
+    "type_name": "人物",
+    "target_id": "27208062",
+    "target_type": "person",
+    "target": {
+     "id": "27208062",
+     "title": "余华",
+     "uri": "douban://douban.com/subject/27208062?subtype=person"
+    }
+   },
+   {
+    "layout": "subject",
+    "target": {
+     "abstract": "",
+     "card_subtitle": "余华 / 2014 / 作家出版社",
+     "controversy_reason": "",
+     "cover_url": "https://img3.doubanio.com/view/subject/m/public/s28329547.jpg",
+     "has_ebook": false,
+     "id": "26654202",
+     "null_rating_reason": "",
+     "rating": {
+      "count": 713,
+      "max": 10,
+      "star_count": 5,
+      "value": 9.7
+     },
+     "title": "余华长篇小说",
+     "uri": "douban://douban.com/book/26654202"
+    },
+    "target_id": "26654202",
+    "target_type": "book",
+    "type_name": "图书"
+   },
+   {
+    "layout": "subject",
+    "target": {
+     "abstract": "",
+     "card_subtitle": "余华 / 2012 / 作家出版社",
+     "controversy_reason": "",
+     "cover_url": "https://img9.doubanio.com/view/subject/m/public/s29869926.jpg",
+     "has_ebook": false,
+     "id": "4913064",
+     "null_rating_reason": "",
+     "rating": {
+      "count": 932038,
+      "max": 10,
+      "star_count": 4.5,
+      "value": 9.4
+     },
+     "title": "活着",
+     "uri": "douban://douban.com/book/4913064"
+    },
+    "target_id": "4913064",
+    "target_type": "book",
+    "type_name": "图书"
+   },
+   {
+    "layout": "subject",
+    "target": {
+     "abstract": "",
+     "card_subtitle": "余华 / 2012 / 作家出版社",
+     "controversy_reason": "",
+     "cover_url": "https://img3.doubanio.com/view/subject/m/public/s29032782.jpg",
+     "has_ebook": true,
+     "id": "20421947",
+     "null_rating_reason": "",
+     "rating": {
+      "count": 95390,
+      "max": 10,
+      "star_count": 4.5,
+      "value": 8.8
+     },
+     "title": "在细雨中呼喊",
+     "uri": "douban://douban.com/book/20421947"
+    },
+    "target_id": "20421947",
+    "target_type": "book",
+    "type_name": "图书"
+   },
+   {
+    "layout": "subject",
+    "target": {
+     "abstract": "",
+     "card_subtitle": "余华 / 2025 / 新星出版社",
+     "controversy_reason": "",
+     "cover_url": "https://img3.doubanio.com/view/subject/m/public/s35320708.jpg",
+     "has_ebook": false,
+     "id": "37816598",
+     "null_rating_reason": "",
+     "rating": {
+      "count": 7929,
+      "max": 10,
+      "star_count": 2.5,
+      "value": 5.3
+     },
+     "title": "卢克明的偷偷一笑",
+     "uri": "douban://douban.com/book/37816598"
+    },
+    "target_id": "37816598",
+    "target_type": "book",
+    "type_name": "图书"
+   }
+  ],
+  "show_more_subjects": true,
+  "target_name": "更多热门“余华”书影音"
+ }
+}

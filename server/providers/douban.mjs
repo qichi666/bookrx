@@ -15,6 +15,9 @@
  * 查询的检索结果映射成书目事实，供网关缓存与页面展示。
  */
 
+import { DoubanError } from './douban-error.mjs';
+import { searchDoubanMobile } from './douban-mobile.mjs';
+
 /** 统一 UA：豆瓣对空 UA 与脚本 UA 都会拦，用桌面浏览器的常规串 */
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
@@ -34,15 +37,7 @@ export const SEARCH_PAGE_SIZE = 15;
 /** 出版年：`2008`、`2008-5`、`2021-1-1` 三种写法都出现过（实测） */
 const YEAR_RE = /^(\d{4})(?:-\d{1,2}){0,2}$/;
 
-export class DoubanError extends Error {
-  constructor(message, status) {
-    super(message);
-    this.name = 'DoubanError';
-    /** HTTP 状态码；网络层失败（超时/断连）时为 undefined */
-    this.status = status;
-  }
-}
-
+export { DoubanError } from './douban-error.mjs';
 /**
  * 从 HTML 里取出 `window.__DATA__` 的 JSON。
  *
@@ -176,14 +171,14 @@ export function parseDoubanSearch(html) {
 }
 
 /**
- * 在线检索。
+ * 在线检索（桌面版通道）。
  *
  * `fetchImpl` 与 `timeoutMs` 可注入：网关里用真实 fetch，测试里用假响应，
  * 不靠打公网跑用例。
  *
  * `start` 是翻页用的偏移量（豆瓣的 `start` 参数）。默认 0 = 第一页。
  */
-export async function searchDouban(query, options = {}) {
+export async function searchDoubanDesktop(query, options = {}) {
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? 8000;
   const text = String(query ?? '').trim();
@@ -218,5 +213,39 @@ export async function searchDouban(query, options = {}) {
     throw new DoubanError(err instanceof Error ? err.message : '豆瓣请求失败', undefined);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * 在线检索：桌面版优先，被拦就退到移动版。
+ *
+ * 为什么要兜底：桌面版检索页在**机房 IP** 上会被豆瓣换成「登录跳转页」
+ * （403）。实测 2026-12-08：云端出口（腾讯云广州）403，同一份代码在本机 200；
+ * 百度、GitHub 都通，只有豆瓣对数据中心 IP 要登录态——改请求头改不掉。
+ *
+ * 移动版通道在同一出口实测 200，字段够用，只是不能翻页、没有简介。
+ * 桌面通道能用就用桌面通道（字段更全、能翻页收集作者全集），
+ * 桌面通道被拦才退到移动版——两条通道的书目结构一致，网关不用知道走的哪条。
+ *
+ * `options.mobileFallback === false` 可以关掉兜底（测试用：断言失败路径时
+ * 不想被兜底掩盖掉真正的错误）。
+ */
+export async function searchDouban(query, options = {}) {
+  const text = String(query ?? '').trim();
+  if (text.length === 0) return [];
+
+  try {
+    return await searchDoubanDesktop(query, options);
+  } catch (err) {
+    if (!(err instanceof DoubanError)) throw err;
+    if (options.mobileFallback === false) throw err;
+    try {
+      return await searchDoubanMobile(query, options);
+    } catch (mobileErr) {
+      // 移动版的错更接近真相（它才是最后试的那条），但它没 status 时要保留
+      // 桌面版的——网关据此判断要不要熔断
+      if (mobileErr instanceof DoubanError && mobileErr.status !== undefined) throw mobileErr;
+      throw err;
+    }
   }
 }
