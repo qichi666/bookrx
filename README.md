@@ -32,7 +32,7 @@ npm start            # 构建 + 单端口同时提供页面与 /api，完整版
 **在线试用**
 
 - 静态演示（GitHub Pages）：<https://qichi666.github.io/bookrx/> ——除联网找书外全部可用
-- 完整版（含联网检索）：<https://bookrx-find-books.app.workbuddy.host/?sharecode=O25HSFYZML>
+- 完整版（含联网检索）：<https://8787-qt7fdyhbs66riz4hzzzwdfrxpdeft62vupr7743u.ap-nanjing.agentos-run.net/>
 
 ---
 
