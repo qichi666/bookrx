@@ -15,6 +15,9 @@ import { createBreaker } from './lib/breaker.mjs';
 import { createCache } from './lib/cache.mjs';
 import { rerankWithLlm } from './rank/llm.mjs';
 import { coreQuery, rankByRules } from './rank/rules.mjs';
+import { expandQuery } from './rank/semantics.mjs';
+import { collectAuthorWorks, detectAuthor, matchesAuthor } from './rank/author-collect.mjs';
+import { SEARCH_PAGE_SIZE } from './providers/douban.mjs';
 import { searchDouban } from './providers/douban.mjs';
 
 const MAX_QUERY = 80;
@@ -41,9 +44,90 @@ export function passesLatinCheck(books, fragments) {
   });
 }
 
-export function cacheKeyOf(query, gear, model) {
+/**
+ * 缓存键。
+ *
+ * 三档的排序结果完全不同，缓存必须分开：免费档与增强档是规则排的，
+ * 精准档是模型排的。精准档还要把厂商、模型名、接口地址一起算进来——
+ * 同一个 query 在智谱和 DeepSeek 下排出来的顺序可能完全不同，共用缓存
+ * 就等于让后一次的用户看到上一个厂商的结果。地址也要算：两个用户都
+ * 可能选「自定义」，但指的是两家不同的服务。
+ */
+export function cacheKeyOf(query, gear, model, providerId, baseUrl) {
   const q = query.trim().toLowerCase();
-  return gear === 'precise' ? `p|${model ?? 'default'}|${q}` : `f|${q}`;
+  if (gear === 'precise') {
+    return `p|${providerId ?? 'custom'}|${model ?? 'default'}|${baseUrl ?? ''}|${q}`;
+  }
+  if (gear === 'enhanced') return `e|${q}`;
+  return `f|${q}`;
+}
+
+/**
+ * 档位归一。
+ *
+ * 只认三个值，别的都当免费档：档位是从 URL 来的字符串，来历不明，
+ * 不校验就等于把任意字符串带进分支判断里。
+ */
+export function normalizeGear(value) {
+  if (value === 'precise') return 'precise';
+  if (value === 'enhanced') return 'enhanced';
+  return 'free';
+}
+
+/**
+ * 多路检索：分别打上游，按 sourceId 去重后合并。
+ *
+ * 去重是必须的：「驾照」和「学车」两路都可能命中同一本书，不去重的话
+ * 同一本书会在列表里出现两次。
+ *
+ * 一路失败不影响其余各路——增强档多打的那两次本来就是「多找些」，
+ * 有一路挂了就少一路，不该把整次搜索拖下水。只有**全部**失败才算失败
+ * （这时才该熔断）。
+ */
+async function collect(provider, lookups) {
+  const seen = new Set();
+  const out = [];
+  let lastError = null;
+  let succeeded = 0;
+
+  for (const term of lookups) {
+    let books;
+    try {
+      books = await provider(term);
+      succeeded += 1;
+    } catch (err) {
+      lastError = err;
+      continue;
+    }
+    if (!Array.isArray(books)) continue;
+    for (const b of books) {
+      const id = String(b.sourceId);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(b);
+    }
+  }
+
+  if (succeeded === 0 && lastError !== null) throw lastError;
+  return out;
+}
+
+/**
+ * 合并两批书：按 sourceId 去重，先到的留下。
+ *
+ * 「先到的留下」不是随便定的：同一本书在不同检索式下的字段可能略有差别，
+ * 但 sourceId 相同就是同一条记录，取第一条即可。
+ */
+function mergeBooks(a, b) {
+  const seen = new Set(a.map((x) => String(x.sourceId)));
+  const out = [...a];
+  for (const x of b) {
+    const id = String(x.sourceId);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(x);
+  }
+  return out;
 }
 
 export function createGateway(options = {}) {
@@ -57,9 +141,11 @@ export function createGateway(options = {}) {
   return async function search(input = {}) {
     const started = now();
     const query = String(input.q ?? '').trim();
-    const gear = input.gear === 'precise' ? 'precise' : 'free';
+    const gear = normalizeGear(input.gear);
     const apiKey = typeof input.apiKey === 'string' ? input.apiKey : '';
-    const model = input.model;
+    const model = typeof input.model === 'string' ? input.model : undefined;
+    const providerId = typeof input.providerId === 'string' ? input.providerId : undefined;
+    const baseUrl = typeof input.baseUrl === 'string' ? input.baseUrl : undefined;
 
     if (query.length === 0) {
       return { items: [], meta: { state: 'invalid', gear, message: '说点什么再搜。' } };
@@ -68,7 +154,7 @@ export function createGateway(options = {}) {
       return { items: [], meta: { state: 'invalid', gear, message: '这句话太长了，挑重点说。' } };
     }
 
-    const key = cacheKeyOf(query, gear, model);
+    const key = cacheKeyOf(query, gear, model, providerId, baseUrl);
     const hit = cache.get(key);
     if (hit !== null) {
       return { ...hit, meta: { ...hit.meta, cached: true, tookMs: now() - started } };
@@ -90,9 +176,19 @@ export function createGateway(options = {}) {
     const upstream = coreQuery(query);
     const lookup = upstream.length > 0 ? upstream : query;
 
+    /**
+     * 增强档：把核心词按本地近义词词典切开、扩成几句，分别检索后合并。
+     *
+     * 免费档只打一次上游。增强档最多打三次——这是它「更聪明」的代价，
+     * 也是它仍然免费的原因：多打的两次是豆瓣的检索，不是模型的 token。
+     * 一次词典都没命中时，检索式与免费档完全一样，不额外打上游。
+     */
+    const expansion = gear === 'enhanced' ? expandQuery(lookup) : { terms: [], extras: [], via: [] };
+    const lookups = expansion.terms.length > 0 ? expansion.terms : [lookup];
+
     let raw;
     try {
-      raw = await provider(lookup);
+      raw = await collect(provider, lookups);
       breaker.success();
     } catch (err) {
       breaker.failure();
@@ -104,6 +200,46 @@ export function createGateway(options = {}) {
           message: `网上检索这会儿没成功${err instanceof Error && err.status ? `（${err.status}）` : ''}。本地库不受影响，也可以直接去豆瓣搜。`,
         },
       };
+    }
+
+    /**
+     * 增强档：查作者的话，把这个作者的作品翻完整。
+     *
+     * 豆瓣的作者页抓不到（被安全墙拦），所以「全集」靠翻页实现：
+     * 检索接口分页且带总条数，翻到的结果再按作者归属过滤——别人写的
+     * 《余华评传》不算余华的作品。
+     *
+     * 只在增强档做：翻页是多打几次上游，免费档要的是「快」。
+     */
+    let authorNote = null;
+    let authorMode = null;
+    if (gear === 'enhanced') {
+      const detected = detectAuthor(lookup, raw);
+      if (detected !== null) {
+        const extra = await collectAuthorWorks({
+          provider,
+          query: lookup,
+          author: detected.author,
+          pageSize: SEARCH_PAGE_SIZE,
+        });
+        if (extra.books.length > 0) {
+          raw = mergeBooks(raw, extra.books);
+        }
+        /**
+         * 用户问的就是这个作者时，整份结果按作者过滤。
+         *
+         * 搜「余华」会捞回《余华评传》《余华论》——那是别人写的余华。
+         * 用户问的是「余华有什么书」，不是「关于余华的书」，所以这些要剔掉。
+         * 查「余华和莫言」时不剔：那时问的是两个人。
+         */
+        if (detected.exact) {
+          const filtered = raw.filter((b) => matchesAuthor(b, detected.author));
+          if (filtered.length > 0) raw = filtered;
+          // 排序也换规则：作者模式下书名不算分，否则合集会压过代表作
+          authorMode = detected.author;
+        }
+        authorNote = `「${detected.author}」的作品翻到第 ${extra.pages + 1} 页`;
+      }
     }
 
     if (!Array.isArray(raw) || raw.length === 0) {
@@ -125,17 +261,29 @@ export function createGateway(options = {}) {
       return out;
     }
 
-    // 精准档先把候选放宽到 20 条交给模型挑，再收敛到展示条数
-    const ranked = rankByRules(raw, query, gear === 'precise' ? 20 : limit);
+    // 精准档先把候选放宽到 20 条交给模型挑，再收敛到展示条数。
+    // 增强档也放宽一点：多路检索合并进来的候选更多，先让规则排一遍再看前 10。
+    const ranked = rankByRules(raw, query, gear === 'free' ? limit : 20, expansion.extras, authorMode);
     let items = ranked.slice(0, limit);
     let rerankNote = null;
+
+    if (gear === 'enhanced') {
+      // 如实说明这一档干了什么：扩了哪几句、翻了几页、或者「词典没收这句」
+      const parts = [
+        expansion.via.length > 0
+          ? `语义增强（按「${expansion.via.join('、')}」扩成 ${lookups.length} 路检索）`
+          : '语义增强（本地词典没收这句，按字面排）',
+      ];
+      if (authorNote !== null) parts.push(authorNote);
+      rerankNote = parts.join('；');
+    }
 
     if (gear === 'precise') {
       if (apiKey.length === 0) {
         rerankNote = '没填 key，这次按规则排的';
       } else {
         try {
-          const result = await rerank({ query, books: ranked, apiKey, model });
+          const result = await rerank({ query, books: ranked, apiKey, model, providerId, baseUrl });
           if (result.picks.length > 0) {
             items = result.picks.slice(0, limit).map((p) => ({
               ...p.book,
@@ -143,7 +291,8 @@ export function createGateway(options = {}) {
               pickedBy: 'llm',
             }));
           }
-          rerankNote = `模型重排（${result.model ?? '默认'}）`;
+          const providerNote = result.provider ? result.provider : '';
+          rerankNote = `模型重排（${[providerNote, result.model].filter(Boolean).join(' · ')}）`;
         } catch {
           // 花了钱却没结果是最糟的：退回规则排序，并如实说明
           rerankNote = '精准档这次没成功，已退回规则排序（不额外计费）';
@@ -163,7 +312,7 @@ export function createGateway(options = {}) {
     };
 
     // 没填 key 的「精准档」不缓存：否则会把规则结果冒充成精准结果固定下来
-    if (gear === 'free' || apiKey.length > 0) cache.set(key, out);
+    if (gear !== 'precise' || apiKey.length > 0) cache.set(key, out);
     return out;
   };
 }

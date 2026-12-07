@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DoubanBook } from '../../server/providers/douban.d.mts';
 import { createBreaker } from '../../server/lib/breaker.mjs';
 import { createCache } from '../../server/lib/cache.mjs';
-import { cacheKeyOf, createGateway, latinFragments, passesLatinCheck } from '../../server/gateway.mjs';
+import { cacheKeyOf, createGateway, latinFragments, normalizeGear, passesLatinCheck } from '../../server/gateway.mjs';
 
 function book(over: Partial<DoubanBook> & { title: string }): DoubanBook {
   return {
@@ -173,5 +173,151 @@ describe('网关：精准档与降级', () => {
 
   it('缓存键区分档位，免费档与精准档不互相污染', () => {
     expect(cacheKeyOf('三体', 'free')).not.toBe(cacheKeyOf('三体', 'precise', 'glm-4-flash'));
+  });
+
+  it('缓存键区分三档：增强档与免费档结果不同，不能共用缓存', () => {
+    expect(cacheKeyOf('三体', 'free')).not.toBe(cacheKeyOf('三体', 'enhanced'));
+    expect(cacheKeyOf('三体', 'enhanced')).not.toBe(cacheKeyOf('三体', 'precise'));
+  });
+
+  it('档位归一：只认三个值，别的都当免费档', () => {
+    expect(normalizeGear('enhanced')).toBe('enhanced');
+    expect(normalizeGear('precise')).toBe('precise');
+    expect(normalizeGear('free')).toBe('free');
+    expect(normalizeGear('乱填')).toBe('free');
+    expect(normalizeGear(undefined)).toBe('free');
+  });
+});
+
+describe('网关：增强档（本地语义扩展）', () => {
+  it('词典命中时：多路检索后合并，同一本书只出现一次', async () => {
+    const provider = vi.fn(async (q: string) =>
+      q === '学车' ? [book({ sourceId: 'a1', title: '学车手册' })] : [book({ sourceId: 'a1', title: '学车手册' })],
+    );
+    const gw = gatewayWith(provider);
+    const res = await gw({ q: '学车考驾照要看什么书', gear: 'enhanced' });
+
+    expect(provider.mock.calls.length).toBeGreaterThan(1);
+    expect(res.meta.state).toBe('books');
+    // 同一本书在两路里都命中，只该留一条
+    expect(res.items.filter((i) => i.sourceId === 'a1')).toHaveLength(1);
+  });
+
+  it('词典没命中时：只打一次上游，不为了「显得聪明」多压豆瓣', async () => {
+    const provider = vi.fn(async () => [SANTI]);
+    const gw = gatewayWith(provider);
+    await gw({ q: '量子力学入门', gear: 'enhanced' });
+    expect(provider).toHaveBeenCalledTimes(1);
+  });
+
+  it('如实说明这一档干了什么：扩了哪几句', async () => {
+    const provider = vi.fn(async () => [SANTI]);
+    const gw = gatewayWith(provider);
+    const res = await gw({ q: '学车考驾照要看什么书', gear: 'enhanced' });
+    expect(res.meta.rerank).toContain('语义增强');
+    expect(res.meta.rerank).toContain('学车');
+  });
+
+  it('词典没收这句时也要说实话，不能假装扩了', async () => {
+    const provider = vi.fn(async () => [SANTI]);
+    const gw = gatewayWith(provider);
+    const res = await gw({ q: '量子力学入门', gear: 'enhanced' });
+    expect(res.meta.rerank).toContain('没收');
+  });
+
+  it('一路失败不影响其余各路：有一路挂了就少一路，不整次崩', async () => {
+    let n = 0;
+    const provider = vi.fn(async () => {
+      n += 1;
+      if (n === 1) throw new Error('boom');
+      return [SANTI];
+    });
+    const gw = gatewayWith(provider);
+    const res = await gw({ q: '学车考驾照要看什么书', gear: 'enhanced' });
+    expect(res.meta.state).toBe('books');
+    expect(res.items.length).toBeGreaterThan(0);
+  });
+
+  it('全部失败才算失败：这时才熔断', async () => {
+    const provider = vi.fn(async () => {
+      throw new Error('boom');
+    });
+    const gw = gatewayWith(provider);
+    const res = await gw({ q: '学车考驾照要看什么书', gear: 'enhanced' });
+    expect(res.meta.state).toBe('error');
+  });
+
+  it('增强档的结果进缓存：多打了几路上游，不该每次都重打', async () => {
+    const provider = vi.fn(async () => [SANTI]);
+    const gw = gatewayWith(provider);
+    await gw({ q: '学车考驾照要看什么书', gear: 'enhanced' });
+    const again = await gw({ q: '学车考驾照要看什么书', gear: 'enhanced' });
+    expect(again.meta.cached).toBe(true);
+  });
+
+  it('扩展词命中的书给语义加分，并写出可验证的理由', async () => {
+    const provider = vi.fn(async (q: string) =>
+      q === '驾驶' ? [book({ sourceId: 'd1', title: '驾驶的心理学', rating: 8.0, ratingCount: 100 })] : [],
+    );
+    const gw = gatewayWith(provider);
+    const res = await gw({ q: '学车考驾照要看什么书', gear: 'enhanced' });
+    const hit = res.items.find((i) => i.sourceId === 'd1');
+    expect(hit).toBeDefined();
+    expect(hit?.why.join(' ')).toContain('近义说法对得上');
+  });
+});
+
+describe('网关：作者作品全集（增强档）', () => {
+  const YUHUA = book({ sourceId: 'y1', title: '活着', authors: ['余华'], rating: 9.4, ratingCount: 800000 });
+  const YUHUA2 = book({ sourceId: 'y2', title: '第七天', authors: ['余华'], rating: 8.5, ratingCount: 200000 });
+  const ABOUT = book({ sourceId: 'a1', title: '余华评传', authors: ['王光远'], rating: 7.2, ratingCount: 3000 });
+
+  /** 首页给两本余华的书 + 一本别人写的余华；翻页再给一本 */
+  function authorProvider() {
+    return vi.fn(async (_q: string, opts?: { start?: number }) => {
+      const start = opts?.start ?? 0;
+      if (start === 0) return [YUHUA, YUHUA2, ABOUT];
+      if (start === 15) return [YUHUA2, ABOUT, book({ sourceId: 'y3', title: '文城', authors: ['余华'] })];
+      return [];
+    });
+  }
+
+  it('查作者时翻页，把该作者的作品补齐', async () => {
+    const provider = authorProvider();
+    const gw = gatewayWith(provider);
+    const res = await gw({ q: '余华有什么书', gear: 'enhanced' });
+
+    const ids = res.items.map((i) => i.sourceId);
+    expect(ids).toContain('y3');
+    expect(provider.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('别人写的《余华评传》不算余华的作品：用户问的是「有什么书」', async () => {
+    const provider = authorProvider();
+    const gw = gatewayWith(provider);
+    const res = await gw({ q: '余华有什么书', gear: 'enhanced' });
+    expect(res.items.map((i) => i.sourceId)).not.toContain('a1');
+  });
+
+  it('如实说明翻到了第几页', async () => {
+    const provider = authorProvider();
+    const gw = gatewayWith(provider);
+    const res = await gw({ q: '余华有什么书', gear: 'enhanced' });
+    expect(res.meta.rerank).toContain('余华');
+    expect(res.meta.rerank).toContain('页');
+  });
+
+  it('免费档不翻页：它要的是快', async () => {
+    const provider = authorProvider();
+    const gw = gatewayWith(provider);
+    await gw({ q: '余华有什么书', gear: 'free' });
+    expect(provider).toHaveBeenCalledTimes(1);
+  });
+
+  it('不是作者查询时不翻页：查书名就只打一次', async () => {
+    const provider = vi.fn(async () => [SANTI]);
+    const gw = gatewayWith(provider);
+    await gw({ q: '三体', gear: 'enhanced' });
+    expect(provider).toHaveBeenCalledTimes(1);
   });
 });

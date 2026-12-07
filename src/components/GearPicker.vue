@@ -2,22 +2,36 @@
 /**
  * 档位选择器：免费 / 精准，以及精准档要 key 的那一步。
  *
- * 单独成组件的原因不只是行数：这段逻辑（何时要 key、key 存哪里、
- * 说清「花的是谁的钱」）是这个产品最容易让用户误解的地方，
- * 值得一个能被单独测试和单独评审的位置。
+ * 上一版这里写死了「目前只接智谱 GLM，别家的 key 会调不通」。那句话与其说是
+ * 产品限制，不如说是把一个 bug 包装成了限制：baseUrl 与 model 根本没往下传，
+ * 谁家的 key 都调不通，用户连切换入口都没有。现在改成厂商下拉——凡是兼容
+ * OpenAI 协议的厂商都能填，选「其他」还能自己填地址与模型名。
+ *
+ * 厂商列表从服务端拉（真源在 server/rank/providers.mjs）。前端不另存一份：
+ * 两份一旦走偏，就会出现「服务端改了端点、前端照旧填」，用户填了 key 调不通，
+ * 界面上完全看不出原因。
  */
 import { ref } from 'vue';
-import { GEAR_LABEL, type Gear } from '@/lib/online-settings.js';
+import { GEAR_HINT, GEAR_LABEL, type Gear, type LlmConfig } from '@/lib/online-settings.js';
+import LlmKeyForm from '@/components/LlmKeyForm.vue';
 
-const props = withDefaults(defineProps<{ gear?: Gear; hasKey?: boolean }>(), {
-  gear: 'free',
-  hasKey: false,
-});
+const props = withDefaults(
+  defineProps<{ gear?: Gear; hasKey?: boolean; config?: LlmConfig }>(),
+  {
+    gear: 'free',
+    hasKey: false,
+    config: () => ({ providerId: 'zhipu', baseUrl: '', model: '' }),
+  },
+);
 
-const emit = defineEmits<{ (e: 'gear-change', payload: { gear: Gear; key?: string }): void }>();
+const emit = defineEmits<{
+  (e: 'gear-change', payload: { gear: Gear; key?: string; config?: LlmConfig }): void;
+}>();
 
-const draftKey = ref('');
 const editingKey = ref(false);
+
+/** 三档按代价从低到高排：越往右越贵 */
+const GEARS: readonly Gear[] = ['free', 'enhanced', 'precise'];
 
 function pick(next: Gear): void {
   if (next === 'precise' && !props.hasKey) {
@@ -27,12 +41,12 @@ function pick(next: Gear): void {
   emit('gear-change', { gear: next });
 }
 
-function submit(): void {
-  const key = draftKey.value.trim();
-  if (key.length === 0) return;
-  emit('gear-change', { gear: 'precise', key });
-  draftKey.value = '';
+/** 表单交上来的配置直接带走：厂商与模型名要跟这次请求一起生效 */
+function onFormSubmit(payload: { key?: string; config: LlmConfig }): void {
   editingKey.value = false;
+  const out: { gear: Gear; key?: string; config: LlmConfig } = { gear: 'precise', config: payload.config };
+  if (payload.key !== undefined) out.key = payload.key;
+  emit('gear-change', out);
 }
 </script>
 
@@ -40,43 +54,28 @@ function submit(): void {
   <div class="gear-bar" role="group" aria-label="在线检索档位">
     <span class="gear-label">联网检索</span>
     <button
+      v-for="g in GEARS"
+      :key="g"
       type="button"
       class="gear-btn"
-      :class="{ 'gear-on': gear === 'free' }"
-      @click="pick('free')"
+      :class="{ 'gear-on': gear === g }"
+      @click="pick(g)"
     >
-      {{ GEAR_LABEL.free }}
+      {{ GEAR_LABEL[g] }}
     </button>
-    <button
-      type="button"
-      class="gear-btn"
-      :class="{ 'gear-on': gear === 'precise' }"
-      @click="pick('precise')"
-    >
-      {{ GEAR_LABEL.precise }}
+    <span class="gear-hint">{{ GEAR_HINT[gear] }}</span>
+    <button v-if="gear === 'precise'" type="button" class="gear-link" @click="editingKey = true">
+      换厂商
     </button>
-    <span v-if="gear === 'free'" class="gear-hint">按书名与评分排，可能不够准</span>
-    <span v-else-if="hasKey" class="gear-hint">排序由你的 key 完成，费用走你的账户</span>
   </div>
 
-  <form v-if="editingKey" class="key-form" @submit.prevent="submit">
-    <p class="key-note">
-      精准档要把候选书单交给模型重排，花的是你自己的额度。目前只接智谱 GLM
-      （默认 glm-4-flash，单次花费很低），别家的 key 会调不通。key 只存在这台设备的
-      浏览器里，不上传、不写日志；公共电脑上别填。
-    </p>
-    <div class="key-row">
-      <input
-        v-model="draftKey"
-        class="key-input"
-        type="password"
-        autocomplete="off"
-        placeholder="粘贴智谱 GLM 的 key"
-        aria-label="模型 API key"
-      />
-      <button type="submit" class="btn-primary" :disabled="draftKey.trim().length === 0">保存并重搜</button>
-    </div>
-  </form>
+  <LlmKeyForm
+    v-if="editingKey"
+    :has-key="hasKey"
+    :config="config"
+    @submit="onFormSubmit"
+    @cancel="editingKey = false"
+  />
 </template>
 
 <style scoped>
@@ -113,33 +112,13 @@ function submit(): void {
   font-size: 0.75rem;
 }
 
-.key-form {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px 16px;
-  margin-bottom: 8px;
-}
-
-.key-note {
-  color: var(--text-secondary);
+.gear-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
   font-size: 0.75rem;
-  margin: 0 0 8px;
-}
-
-.key-row {
-  display: flex;
-  gap: 8px;
-}
-
-.key-input {
-  flex: 1;
-  min-height: 36px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border-control);
-  background: var(--surface);
-  color: var(--text-primary);
-  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
 }
 </style>

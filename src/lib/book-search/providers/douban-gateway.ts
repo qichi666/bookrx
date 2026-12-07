@@ -14,6 +14,7 @@
 
 import type { OnlineBook } from '../types.js';
 import type { Gear } from '../../online-settings.js';
+import { normalizeGear } from '../../online-settings.js';
 
 interface GatewayItem {
   sourceId: string;
@@ -41,10 +42,11 @@ interface GatewayResponse {
 }
 
 /**
- * 默认等待上限。精准档要叠一次模型调用，所以给得更宽。
- * 抽成常量是为了让测试能断言「两档不同」，而不是去读实现源码。
+ * 默认等待上限。精准档要叠一次模型调用，所以给得更宽；
+ * 增强档最多打三路上游，也比免费档慢一点。
+ * 抽成常量是为了让测试能断言「三档不同」，而不是去读实现源码。
  */
-export const GATEWAY_TIMEOUT_MS = { free: 12_000, precise: 30_000 } as const;
+export const GATEWAY_TIMEOUT_MS = { free: 12_000, enhanced: 25_000, precise: 30_000 } as const;
 
 export interface GatewayOutcome {
   ok: boolean;
@@ -74,9 +76,17 @@ function toBook(item: GatewayItem): OnlineBook {
 
 export async function searchViaGateway(
   query: string,
-  options: { gear?: Gear; apiKey?: string; fetchImpl?: typeof fetch; timeoutMs?: number } = {},
+  options: {
+    gear?: Gear;
+    apiKey?: string;
+    providerId?: string;
+    baseUrl?: string;
+    model?: string;
+    fetchImpl?: typeof fetch;
+    timeoutMs?: number;
+  } = {},
 ): Promise<GatewayOutcome> {
-  const gear: Gear = options.gear === 'precise' ? 'precise' : 'free';
+  const gear: Gear = normalizeGear(options.gear);
   const doFetch = options.fetchImpl ?? fetch;
   const params = new URLSearchParams({ q: query, gear });
 
@@ -95,6 +105,18 @@ export async function searchViaGateway(
   // key 只在精准档需要；免费档连头都不带，减少泄露面
   if (gear === 'precise' && options.apiKey !== undefined && options.apiKey.trim().length > 0) {
     headers['X-Llm-Key'] = options.apiKey.trim();
+  }
+  // 厂商与地址同样只走请求头：URL 会进日志、会留在浏览器历史里
+  if (gear === 'precise') {
+    if (options.providerId !== undefined && options.providerId.length > 0) {
+      headers['X-Llm-Provider'] = options.providerId;
+    }
+    if (options.baseUrl !== undefined && options.baseUrl.trim().length > 0) {
+      headers['X-Llm-Base-Url'] = options.baseUrl.trim();
+    }
+    if (options.model !== undefined && options.model.trim().length > 0) {
+      headers['X-Llm-Model'] = options.model.trim();
+    }
   }
 
   try {

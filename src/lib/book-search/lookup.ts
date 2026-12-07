@@ -18,7 +18,7 @@ import type { BookQuery, OnlineBook } from './types.js';
 import { isVague, outsideSearchTerm, parseBookQuery } from './nl-parse.js';
 import { searchViaGateway } from './providers/douban-gateway.js';
 import type { Gear } from '../online-settings.js';
-
+import { normalizeGear } from '../online-settings.js';
 export type OnlineState = 'books' | 'empty' | 'error' | 'off' | 'vague';
 
 export interface OnlineOutcome {
@@ -32,9 +32,22 @@ export interface OnlineOutcome {
   query: BookQuery;
 }
 
+/**
+ * 在线检索的一次调用要带什么。
+ *
+ * 厂商那三项（providerId / baseUrl / model）只在精准档有意义：免费档根本
+ * 不调模型，带过去也是浪费。它们必须一路透传到网关的请求头里，否则用户
+ * 填了别家的 key 却还是打到默认厂商——那正是上一版的 bug。
+ */
 export interface OnlineOptions {
   gear?: Gear;
   apiKey?: string;
+  /** 厂商 id，对应服务端 /api/providers 里的 id */
+  providerId?: string;
+  /** 自定义接口地址；空表示用厂商表里的默认 */
+  baseUrl?: string;
+  /** 自定义模型名；空表示用厂商表里的默认 */
+  model?: string;
 }
 
 export const OFFLINE_CIRCUIT_THRESHOLD = 3;
@@ -83,14 +96,35 @@ function cachePut(key: string, entry: CacheEntry): void {
   }
 }
 
-export function searchCacheKey(q: BookQuery, gear: Gear = 'free'): string {
-  return [
+/**
+ * 缓存键。
+ *
+ * 精准档必须把厂商与模型名算进来：同一句问话，DeepSeek 排出来的顺序和
+ * 智谱不一样。键里少了厂商，就会出现「换了 key 但结果纹丝不动」——用户
+ * 会以为 key 没生效，实际上是命中了上一家的缓存。
+ *
+ * 三档之间也必须分开：免费档与增强档的检索式不同（增强档多打几路），
+ * 精准档是模型排的。
+ */
+export function searchCacheKey(
+  q: BookQuery,
+  gear: Gear = 'free',
+  llm?: { providerId?: string; baseUrl?: string; model?: string },
+): string {
+  const base = [
     gear,
     q.title ?? '',
     q.author ?? '',
     q.isbn ?? '',
     q.subject ?? '',
     q.keywords ?? '',
+  ].join('|');
+  if (gear !== 'precise') return base;
+  return [
+    base,
+    llm?.providerId ?? '',
+    llm?.baseUrl ?? '',
+    llm?.model ?? '',
   ].join('|');
 }
 
@@ -131,8 +165,12 @@ export async function findBooksOnline(
     };
   }
 
-  const gear: Gear = options.gear === 'precise' ? 'precise' : 'free';
-  const key = searchCacheKey(q, gear);
+  const gear: Gear = normalizeGear(options.gear);
+  const key = searchCacheKey(q, gear, {
+    providerId: options.providerId,
+    baseUrl: options.baseUrl,
+    model: options.model,
+  });
   const cached = cacheGet(key);
   if (cached !== null) {
     return { state: 'books', books: cached.books, rerank: cached.rerank, query: q };
@@ -140,7 +178,13 @@ export async function findBooksOnline(
 
   // 网关要的是「用户原话」而不是拆好的字段：剥壳、扩写、排序都在服务端做，
   // 这样规则改动不用发前端版本
-  const outcome = await searchViaGateway(input, { gear, apiKey: options.apiKey });
+  const outcome = await searchViaGateway(input, {
+    gear,
+    apiKey: options.apiKey,
+    providerId: options.providerId,
+    baseUrl: options.baseUrl,
+    model: options.model,
+  });
 
   if (!outcome.ok) {
     failStreak += 1;

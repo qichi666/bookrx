@@ -8,16 +8,27 @@
 
 import { ref, type Ref } from 'vue';
 import { findBooksOnline, onlineSearchEnabled, type OnlineOutcome } from './lookup.js';
-import { loadGear, loadKey, saveGear, saveKey, type Gear } from '../online-settings.js';
+import {
+  loadGear,
+  loadKey,
+  loadLlmConfig,
+  saveGear,
+  saveKey,
+  saveLlmConfig,
+  type Gear,
+  type LlmConfig,
+} from '../online-settings.js';
 
 export interface OnlineSearchApi {
   online: Ref<OnlineOutcome | null>;
   loading: Ref<boolean>;
   gear: Ref<Gear>;
   apiKey: Ref<string>;
+  /** 用哪家模型、什么端点、什么模型名（精准档才用得上） */
+  llmConfig: Ref<LlmConfig>;
   run: (query: string, isCurrent: () => boolean, localTitles: Set<string>) => Promise<void>;
   reset: () => void;
-  setGear: (next: Gear, key?: string) => void;
+  setGear: (next: Gear, key?: string, config?: LlmConfig) => void;
 }
 
 function flat(title: string): string {
@@ -29,6 +40,7 @@ export function useOnlineSearch(): OnlineSearchApi {
   const loading = ref(false);
   const gear = ref<Gear>(loadGear());
   const apiKey = ref<string>(loadKey());
+  const llmConfig = ref<LlmConfig>(loadLlmConfig());
 
   function reset(): void {
     online.value = null;
@@ -40,7 +52,14 @@ export function useOnlineSearch(): OnlineSearchApi {
     if (!onlineSearchEnabled()) return;
     loading.value = true;
     try {
-      const outcome = await findBooksOnline(query, { gear: gear.value, apiKey: apiKey.value });
+      const cfg = llmConfig.value;
+      const outcome = await findBooksOnline(query, {
+        gear: gear.value,
+        apiKey: apiKey.value,
+        providerId: cfg.providerId,
+        baseUrl: cfg.baseUrl,
+        model: cfg.model,
+      });
       if (!isCurrent()) return;
       // 本地已有的书不必再当「网上找到的」列一遍
       const books = outcome.books.filter((b) => !localTitles.has(flat(b.title)));
@@ -54,14 +73,18 @@ export function useOnlineSearch(): OnlineSearchApi {
   }
 
   /** 切档位；带了 key 就顺手存下来，下次不用再填 */
-  function setGear(next: Gear, key?: string): void {
+  function setGear(next: Gear, key?: string, config?: LlmConfig): void {
     gear.value = next;
     saveGear(next);
     if (key !== undefined) {
       apiKey.value = key;
       saveKey(key);
     }
+    if (config !== undefined) {
+      llmConfig.value = config;
+      saveLlmConfig(config);
+    }
   }
 
-  return { online, loading, gear, apiKey, run, reset, setGear };
+  return { online, loading, gear, apiKey, llmConfig, run, reset, setGear };
 }

@@ -14,7 +14,7 @@
 import { computed } from 'vue';
 import type { OnlineBook, OnlineSource } from '@/lib/book-search/types.js';
 import type { OnlineState } from '@/lib/book-search/lookup.js';
-import type { Gear } from '@/lib/online-settings.js';
+import type { Gear, LlmConfig } from '@/lib/online-settings.js';
 import GearPicker from '@/components/GearPicker.vue';
 
 const props = withDefaults(
@@ -26,11 +26,19 @@ const props = withDefaults(
     gear?: Gear;
     hasKey?: boolean;
     rerank?: string | null;
+    config?: LlmConfig;
   }>(),
-  { gear: 'free', hasKey: false, rerank: null },
+  {
+    gear: 'free',
+    hasKey: false,
+    rerank: null,
+    config: () => ({ providerId: 'zhipu', baseUrl: '', model: '' }),
+  },
 );
 
-const emit = defineEmits<{ (e: 'gear-change', payload: { gear: Gear; key?: string }): void }>();
+const emit = defineEmits<{
+  (e: 'gear-change', payload: { gear: Gear; key?: string; config?: LlmConfig }): void;
+}>();
 
 const SOURCE_NAME: Record<OnlineSource, string> = {
   openlibrary: 'Open Library',
@@ -71,6 +79,7 @@ function meta(b: OnlineBook): string {
     v-if="loading || state !== undefined"
     :gear="gear"
     :has-key="hasKey"
+    :config="config"
     @gear-change="emit('gear-change', $event)"
   />
 

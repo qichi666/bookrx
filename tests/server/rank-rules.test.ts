@@ -55,6 +55,33 @@ describe('问句外壳剥离', () => {
   });
 });
 
+describe('作者模式：查作者时书名不算分', () => {
+  const SHU = book({ sourceId: 'y1', title: '活着', authors: ['余华'], rating: 9.4, ratingCount: 932036 });
+  const COLLECTION = book({ sourceId: 'y2', title: '余华长篇小说', authors: ['余华'], rating: 9.7, ratingCount: 713 });
+
+  it('普通查询下：书名带作者名的合集排前面（这是旧行为，也是要修的问题）', () => {
+    const a = scoreCandidate(SHU, '余华');
+    const b = scoreCandidate(COLLECTION, '余华');
+    expect(b.score).toBeGreaterThan(a.score);
+  });
+
+  it('作者模式下：合集不再靠书名加分，代表作排前面', () => {
+    const a = scoreCandidate(SHU, '余华', [], '余华');
+    const b = scoreCandidate(COLLECTION, '余华', [], '余华');
+    expect(a.score).toBeGreaterThan(b.score);
+  });
+
+  it('作者模式下不给「书名开头就是它」这类理由', () => {
+    const b = scoreCandidate(COLLECTION, '余华', [], '余华');
+    expect(b.why.join(' ')).not.toContain('书名');
+  });
+
+  it('作者模式下理由仍然要说清凭什么：《活着》说「作者对得上」', () => {
+    const a = scoreCandidate(SHU, '余华', [], '余华');
+    expect(a.why.join(' ')).toContain('作者对得上');
+  });
+});
+
 describe('规则排序', () => {
   it('书名完全对上的排第一，不被评分更高的大众书挤下去', () => {
     const out = rankByRules([SANTI, SANTI_1, GUNS], '三体');

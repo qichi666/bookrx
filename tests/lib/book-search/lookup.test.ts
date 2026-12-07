@@ -151,4 +151,38 @@ describe('在线找书：档位', () => {
     await findBooksOnline('三体', { gear: 'precise', apiKey: 'k' });
     expect(f).toHaveBeenCalledTimes(2);
   });
+
+  it('换厂商会重新请求：缓存键里带厂商与模型，否则换了 key 结果纹丝不动', async () => {
+    const f = gatewayFetch({ items: [ITEM] });
+    vi.stubGlobal('fetch', f);
+    await findBooksOnline('三体', { gear: 'precise', apiKey: 'k', providerId: 'zhipu' });
+    await findBooksOnline('三体', { gear: 'precise', apiKey: 'k', providerId: 'deepseek' });
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('厂商与模型名都透传到请求头，且不进 URL', async () => {
+    const f = gatewayFetch({ items: [ITEM] });
+    vi.stubGlobal('fetch', f);
+    await findBooksOnline('三体', {
+      gear: 'precise',
+      apiKey: 'k',
+      providerId: 'deepseek',
+      baseUrl: 'https://my.example.com/v1',
+      model: 'my-model',
+    });
+    const call = f.mock.calls[0] as [string, { headers?: Record<string, string> }] | undefined;
+    expect(call?.[1]?.headers?.['X-Llm-Provider']).toBe('deepseek');
+    expect(call?.[1]?.headers?.['X-Llm-Base-Url']).toBe('https://my.example.com/v1');
+    expect(call?.[1]?.headers?.['X-Llm-Model']).toBe('my-model');
+    expect(String(call?.[0])).not.toContain('my.example.com');
+  });
+
+  it('免费档不带厂商与地址：那两个字段只在精准档有意义', async () => {
+    const f = gatewayFetch({ items: [ITEM] });
+    vi.stubGlobal('fetch', f);
+    await findBooksOnline('三体', { gear: 'free', providerId: 'zhipu', baseUrl: 'https://x.example.com/v1' });
+    const headers = (f.mock.calls[0]?.[1] as { headers?: Record<string, string> } | undefined)?.headers ?? {};
+    expect(headers['X-Llm-Provider']).toBeUndefined();
+    expect(headers['X-Llm-Base-Url']).toBeUndefined();
+  });
 });

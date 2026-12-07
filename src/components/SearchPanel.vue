@@ -16,7 +16,7 @@ import { saveDiagnosis } from '@/engine/session.js';
 import { searchBooks, searchQuestion, type BookHit, type CandidateHit } from '@/engine/search.js';
 import { bookDouban, bookWeread } from '@/lib/book-search/links.js';
 import { useOnlineSearch } from '@/lib/book-search/use-online.js';
-import type { Gear } from '@/lib/online-settings.js';
+import type { Gear, LlmConfig } from '@/lib/online-settings.js';
 import { searchPool } from '@/lib/book-search/pool-search.js';
 import { useSubjectSearch } from '@/lib/book-search/subject-flow.js';
 import NoResult from '@/components/NoResult.vue';
@@ -63,6 +63,7 @@ const {
   loading: onlineLoading,
   gear,
   apiKey,
+  llmConfig,
   run: runOnline,
   reset: resetOnline,
   setGear,
@@ -75,8 +76,8 @@ function localTitleSet(): Set<string> {
 }
 
 /** 切档位要重搜：免费与精准的排序结果不同，不能拿旧结果冒充 */
-function onGearChange(payload: { gear: Gear; key?: string }): void {
-  setGear(payload.gear, payload.key);
+function onGearChange(payload: { gear: Gear; key?: string; config?: LlmConfig }): void {
+  setGear(payload.gear, payload.key, payload.config);
   if (lastQuery.value.length === 0) return;
   const seq = (searchSeq += 1);
   resetOnline();
@@ -177,6 +178,7 @@ function goQuestion(): void {
       :gear="gear"
       :has-key="apiKey.length > 0"
       :rerank="online?.rerank ?? null"
+      :config="llmConfig"
       @gear-change="onGearChange"
     />
 

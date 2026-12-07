@@ -16,6 +16,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize as normalizePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGateway } from './gateway.mjs';
+import { LLM_PROVIDERS } from './rank/providers.mjs';
 
 const DIST = fileURLToPath(new URL('../dist', import.meta.url));
 const PORT = Number(process.env.PORT ?? 8787);
@@ -66,7 +67,7 @@ function sendJson(res, status, body) {
 function corsHeaders(origin) {
   return {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Headers': 'Content-Type, X-Llm-Key, X-Llm-Model',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Llm-Key, X-Llm-Model, X-Llm-Provider, X-Llm-Base-Url',
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     Vary: 'Origin',
   };
@@ -172,6 +173,16 @@ export function createApp(options = {}) {
       return;
     }
 
+    if (url.pathname === '/api/providers') {
+      // 厂商表由服务端持有，前端从这里拉。
+      // 为什么不让前端也存一份：两份表迟早会走偏——后端改了端点而前端
+      // 还按旧的填，用户填了 key 却调不通，而界面上完全看不出原因。
+      // CORS 头必须一起给：前后端分域名时，前端要拉这张表。
+      for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
+      sendJson(res, 200, { providers: LLM_PROVIDERS });
+      return;
+    }
+
     if (url.pathname === '/api/book/search') {
       for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
       if (req.method !== 'GET') {
@@ -191,8 +202,11 @@ export function createApp(options = {}) {
       // key 只在内存里过一手：不写日志、不回显、不持久化
       const apiKey = String(req.headers['x-llm-key'] ?? '');
       const model = String(req.headers['x-llm-model'] ?? '') || undefined;
+      // 厂商与自定义地址：前端选了哪家、或者自己填了地址，都从请求头过来
+      const providerId = String(req.headers['x-llm-provider'] ?? '') || undefined;
+      const baseUrl = String(req.headers['x-llm-base-url'] ?? '') || undefined;
 
-      const result = await gateway({ q, gear, apiKey, model });
+      const result = await gateway({ q, gear, apiKey, model, providerId, baseUrl });
       sendJson(res, 200, result);
       return;
     }

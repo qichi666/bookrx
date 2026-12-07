@@ -22,6 +22,15 @@ const UA =
 
 const SEARCH_BASE = 'https://search.douban.com/book/subject_search';
 
+/**
+ * 检索结果的每页条数：豆瓣图书检索固定 15 条（2026-12-07 实测，两次查询
+ * 的 `count` 都是 15）。
+ *
+ * 这个常量是「翻页找某作者的全部作品」的基础：翻页的偏移量必须按豆瓣的
+ * 页大小算，猜错了就会重复抓同一页或漏掉一整页。
+ */
+export const SEARCH_PAGE_SIZE = 15;
+
 /** 出版年：`2008`、`2008-5`、`2021-1-1` 三种写法都出现过（实测） */
 const YEAR_RE = /^(\d{4})(?:-\d{1,2}){0,2}$/;
 
@@ -134,7 +143,14 @@ function mapItem(item) {
 }
 
 /**
- * 解析一页检索结果，同时把「豆瓣自己说有多少条」带出来。
+ * 解析一页检索结果，同时把分页信息带出来。
+ *
+ * 三个数字各有各的用处，别混：
+ * - `total`：**本页**应有的条数（豆瓣的 `count`，恒为 15）。它用来判断
+ *   「这一页是不是残缺的」——有 count 却一条书都解析不出来，说明被限流了。
+ * - `resultTotal`：这次检索的**总条数**（豆瓣的 `total`，如搜「余华」是 382）。
+ *   它用来知道「还剩多少没翻」。
+ * - `start`：本页的起始偏移，翻页时要用。
  *
  * 为什么需要 total：豆瓣限流时会返回 `count=15` 但 `items` 里一条书都没有
  * 的残缺页（实测）。只看解析结果会把它当成「真的没有这本书」并缓存住，
@@ -142,14 +158,16 @@ function mapItem(item) {
  */
 export function parseDoubanPage(html) {
   const data = extractWindowData(html);
-  if (data === null || !Array.isArray(data.items)) return { books: [], total: 0, understood: false };
+  if (data === null || !Array.isArray(data.items)) return { books: [], total: 0, resultTotal: 0, start: 0, understood: false };
   const books = [];
   for (const item of data.items) {
     const rec = mapItem(item);
     if (rec !== null) books.push(rec);
   }
   const total = typeof data.count === 'number' ? data.count : books.length;
-  return { books, total, understood: true };
+  const resultTotal = typeof data.total === 'number' ? data.total : books.length;
+  const start = typeof data.start === 'number' ? data.start : 0;
+  return { books, total, resultTotal, start, understood: true };
 }
 
 /** 只要书目时用这个；判断「是否残缺」请用 parseDoubanPage */
@@ -162,6 +180,8 @@ export function parseDoubanSearch(html) {
  *
  * `fetchImpl` 与 `timeoutMs` 可注入：网关里用真实 fetch，测试里用假响应，
  * 不靠打公网跑用例。
+ *
+ * `start` 是翻页用的偏移量（豆瓣的 `start` 参数）。默认 0 = 第一页。
  */
 export async function searchDouban(query, options = {}) {
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -169,7 +189,9 @@ export async function searchDouban(query, options = {}) {
   const text = String(query ?? '').trim();
   if (text.length === 0) return [];
 
-  const url = `${SEARCH_BASE}?search_text=${encodeURIComponent(text)}&cat=1001`;
+  const start = Number.isFinite(options.start) ? Math.max(0, Math.trunc(options.start)) : 0;
+  const page = start > 0 ? `&start=${start}` : '';
+  const url = `${SEARCH_BASE}?search_text=${encodeURIComponent(text)}&cat=1001${page}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

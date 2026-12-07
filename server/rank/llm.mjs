@@ -9,11 +9,25 @@
  * 3. **失败就降级**：超时、限流、返回格式坏掉，都抛给网关，由网关退回
  *    规则排序并如实标注「精准档这次没成功」，不让用户看到空白。
  *
- * 走 OpenAI 兼容协议（GLM / DeepSeek / OpenAI / 通义 都支持），
- * 这样用户填哪家的 key 都能用，不必为每家写适配器。
+ * 走 OpenAI 兼容协议，所以智谱 / DeepSeek / 通义 / Kimi / 硅基流动 /
+ * OpenAI 都能用同一套调用逻辑——换厂商只换 baseUrl 与 model。
+ * 厂商表在 `providers.mjs`，那里是唯一的事实来源。
  */
 
+import { resolveProvider } from './providers.mjs';
+
 const MAX_CANDIDATES = 20;
+
+/**
+ * 推理模型要把 max_tokens 抬到远高于普通模型的量级。
+ *
+ * 推理模型会先切一大块预算给思考过程，剩下的才留给正文。给 600 的话，
+ * 智谱 GLM / DeepSeek thinking / Kimi 思考系都可能只还回来几十 token——
+ * 表现是「调用成功、花了钱、content 是空字符串」。抬到 4000 是最便宜的
+ * 保险：多给的额度只是没被用掉，不会额外计费。
+ */
+const MAX_TOKENS_NORMAL = 600;
+const MAX_TOKENS_REASONING = 4000;
 
 function buildPrompt(query, books) {
   const lines = books.map((b, i) => {
@@ -62,8 +76,9 @@ export async function rerankWithLlm(options) {
     query,
     books,
     apiKey,
-    baseUrl = 'https://open.bigmodel.cn/api/paas/v4',
-    model = 'glm-4-flash',
+    providerId,
+    baseUrl: baseUrlInput,
+    model: modelInput,
     timeoutMs = 12000,
     fetchImpl = fetch,
   } = options;
@@ -71,26 +86,46 @@ export async function rerankWithLlm(options) {
   if (typeof apiKey !== 'string' || apiKey.trim().length === 0) {
     throw new Error('没有可用的 key');
   }
-  if (books.length === 0) return { picks: [], model };
+  if (books.length === 0) return { picks: [], model: modelInput ?? '' };
+
+  const resolved = resolveProvider({ providerId, baseUrl: baseUrlInput, model: modelInput });
+  if (resolved.baseUrl.length === 0) {
+    throw new Error('没有可用的模型地址');
+  }
+  if (resolved.model.length === 0) {
+    throw new Error('没有可用的模型名');
+  }
 
   const candidates = books.slice(0, MAX_CANDIDATES);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
+  const body = {
+    model: resolved.model,
+    temperature: 0,
+    max_tokens: resolved.reasoningHeavy ? MAX_TOKENS_REASONING : MAX_TOKENS_NORMAL,
+    messages: [{ role: 'user', content: buildPrompt(query, candidates) }],
+  };
+  // JSON 模式能显著降低解析失败率：模型被强制输出合法 JSON，
+  // 不用再从「我认为是第 1 本」这种自然语言里抠数组。
+  if (resolved.supportsJsonMode) {
+    body.response_format = { type: 'json_object' };
+    // 有的厂商在 JSON 模式下要求 prompt 里出现 "json" 字样，否则报错
+    body.messages = [
+      { role: 'system', content: '你只输出一个 JSON 数组，不要任何其他文字。' },
+      body.messages[0],
+    ];
+  }
+
   try {
-    const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+    const res = await fetchImpl(`${resolved.baseUrl.replace(/\/$/, '')}/chat/completions`, {
       method: 'POST',
       signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey.trim()}`,
       },
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        max_tokens: 600,
-        messages: [{ role: 'user', content: buildPrompt(query, candidates) }],
-      }),
+      body: JSON.stringify(body),
     });
 
     if (!res.ok) {
@@ -98,7 +133,16 @@ export async function rerankWithLlm(options) {
       throw new Error(`模型接口返回 ${res.status}`);
     }
     const data = await res.json();
-    const text = data?.choices?.[0]?.message?.content ?? '';
+    const message = data?.choices?.[0]?.message;
+    // 推理模型有时把结果放在 reasoning_content 里（尤其当正文被思考
+    // 挤空的时候）。两个都读，哪个有内容用哪个。
+    //
+    // 这里必须用「长度判断」而不是 `??`：正文被挤空时 content 是**空字符串**，
+    // 不是 null——`??` 不会回落到 reasoning_content，兜底正好在最需要它的
+    // 时候失效（表现：调用成功、花了钱、拿到空数组）。
+    const content = String(message?.content ?? '');
+    const reasoning = String(message?.reasoning_content ?? '');
+    const text = content.trim().length > 0 ? content : reasoning;
     const parsed = parseRerankOutput(text);
 
     // 只认候选里真实存在的 id：模型编的 id 直接丢弃
@@ -110,7 +154,7 @@ export async function rerankWithLlm(options) {
       seen.add(p.id);
       picks.push({ book: byId.get(p.id), why: p.why });
     }
-    return { picks, model };
+    return { picks, model: resolved.model, provider: resolved.label };
   } finally {
     clearTimeout(timer);
   }

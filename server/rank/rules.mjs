@@ -84,31 +84,49 @@ function reputation(book) {
 /**
  * 给一本书打分，并给出**可展示的证据**。
  * 返回的 `why` 是给用户看的，不是日志：每条都得是能验证的事实。
+ *
+ * `extras` 是「扩出来才有的词」（见 semantics.mjs）。它们命中时给的是
+ * 语义加分——比字面重合度高一档，但比「书名完全对上」低一档：毕竟
+ * 「近义说法对得上」不如「书名就是它」那么硬。
+ *
+ * `authorMode` 是「用户问的就是这个作者」时的作者名。为空时按普通查询排；
+ * 不为空时换一套规则，见下面那段注释。
  */
-export function scoreCandidate(book, query) {
+export function scoreCandidate(book, query, extras = [], authorMode = null) {
   const q = normalize(coreQuery(query));
   const title = normalize(titleCore(book.title));
   const authors = (book.authors ?? []).map(normalize);
   const why = [];
   let score = 0;
 
-  if (q.length > 0 && title === q) {
-    score += 120;
-    why.push('书名完全对上');
-  } else if (q.length > 1 && title.startsWith(q)) {
-    score += 80;
-    why.push('书名开头就是它');
-  } else if (q.length > 1 && title.includes(q)) {
-    score += 65;
-    why.push('书名里有这几个字');
-  } else if (title.length > 1 && q.includes(title)) {
-    score += 55;
-    why.push('书名出现在你的问题里');
+  /**
+   * 作者模式下，**书名匹配一律不算分**。
+   *
+   * 查「余华」时，《余华长篇小说》《余华散文》这些合集的书名里就带着
+   * 「余华」两个字，按普通查询会拿到「书名开头就是它」的 +80——结果合集
+   * 压过了《活着》。用户问的是「余华有什么书」，不是「哪本书名字里有余华」，
+   * 所以书名这层信号在作者模式下必须闭嘴，只剩「谁写的」和「口碑」说话。
+   */
+  if (authorMode === null) {
+    if (q.length > 0 && title === q) {
+      score += 120;
+      why.push('书名完全对上');
+    } else if (q.length > 1 && title.startsWith(q)) {
+      score += 80;
+      why.push('书名开头就是它');
+    } else if (q.length > 1 && title.includes(q)) {
+      score += 65;
+      why.push('书名里有这几个字');
+    } else if (title.length > 1 && q.includes(title)) {
+      score += 55;
+      why.push('书名出现在你的问题里');
+    }
   }
 
   const authorHit = authors.some((a) => a.length > 0 && (a === q || a.includes(q) || q.includes(a)));
   if (authorHit) {
-    score += 50;
+    // 作者模式下这一条是主信号：它决定「这本是这个人写的」
+    score += authorMode === null ? 50 : 60;
     why.push('作者对得上');
   }
 
@@ -136,6 +154,21 @@ export function scoreCandidate(book, query) {
 
   if (typeof book.year === 'number' && book.year >= new Date().getFullYear() - 3) {
     score += 3;
+  }
+
+  /**
+   * 语义加分（增强档才有 extras）。
+   *
+   * 只看书名与作者——它们是书目事实里最硬的部分。这一档不猜标签、不猜简介：
+   * 扩展词命中书名是**可验证的事实**，写成理由给用户看也站得住。
+   */
+  if (extras.length > 0) {
+    const hay = normalize(`${book.title ?? ''} ${(book.authors ?? []).join(' ')}`);
+    const hit = extras.find((e) => e.length >= 2 && hay.includes(normalize(e)));
+    if (hit !== undefined) {
+      score += 35;
+      why.push(`近义说法对得上：${hit}`);
+    }
   }
 
   return { score, why };
@@ -174,10 +207,15 @@ export function collapseEditions(books) {
   return [...best.values()];
 }
 
-/** 排序：分数 → 评价人数 → sourceId 升序（保证同输入同输出） */
-export function rankByRules(books, query, limit = 10) {
+/**
+ * 排序：分数 → 评价人数 → sourceId 升序（保证同输入同输出）
+ *
+ * `extras` 透传给打分函数：增强档把「扩出来的词」带进来，免费档不传。
+ * `authorMode` 同理：作者查询时换一套打分规则（书名不算分）。
+ */
+export function rankByRules(books, query, limit = 10, extras = [], authorMode = null) {
   const scored = collapseEditions(books).map((book) => {
-    const { score, why } = scoreCandidate(book, query);
+    const { score, why } = scoreCandidate(book, query, extras, authorMode);
     return { ...book, score: Math.round(score * 100) / 100, why };
   });
   scored.sort((a, b) => {

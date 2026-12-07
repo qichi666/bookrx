@@ -7,6 +7,7 @@ import { resetCandidateCacheForTests } from '@/data/candidates.js';
 import { resetSubjectCacheForTests } from '@/data/subjects.js';
 import { resetPathGraphForTests } from '@/data/path-graph.js';
 import { resetOnlineSearchForTests } from '@/lib/book-search/lookup.js';
+import { resetProviderCache } from '@/lib/llm-providers.js';
 
 /**
  * 联网书库与档位的组件级验收。
@@ -24,6 +25,24 @@ const INDEX = {
   generated_at: '2026-12-07',
   source_sha256: 'x',
 };
+
+/** 服务端厂商表（真源在 server/rank/providers.mjs） */
+const PROVIDERS = [
+  {
+    id: 'zhipu',
+    label: '智谱 GLM',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    defaultModel: 'glm-4-flash',
+    keyHint: 'open.bigmodel.cn 控制台 → API Key',
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    defaultModel: 'deepseek-chat',
+    keyHint: 'platform.deepseek.com → API Key',
+  },
+];
 
 const API_BOOK = {
   sourceId: '1001',
@@ -58,6 +77,9 @@ function stubAll(calls: Call[], options: { books?: unknown[] } = {}): void {
   vi.stubGlobal('fetch', async (url: string, init?: { headers?: Record<string, string> }) => {
     const u = String(url);
     calls.push({ url: u, headers: init?.headers ?? {} });
+    if (u.includes('/api/providers')) {
+      return { ok: true, status: 200, json: async () => ({ providers: PROVIDERS }) };
+    }
     if (u.includes('/api/book/search')) {
       const books = options.books ?? [API_BOOK];
       return {
@@ -81,11 +103,24 @@ async function search(w: ReturnType<typeof mount>, text: string): Promise<void> 
   await flushPromises();
 }
 
+/**
+ * 按档位名找按钮，不按下标。
+ *
+ * 档位从一个变成三个之后，按下标找就会在加档、改顺序时集体失效——
+ * 而且失效得很安静：点到的还是某个按钮，只是变成了另一个档。
+ */
+function gearButton(w: ReturnType<typeof mount>, label: string) {
+  const found = w.findAll('.gear-btn').find((b) => b.text().includes(label));
+  if (found === undefined) throw new Error(`找不到档位按钮：${label}`);
+  return found;
+}
+
 beforeEach(() => {
   resetCandidateCacheForTests();
   resetSubjectCacheForTests();
   resetPathGraphForTests();
   resetOnlineSearchForTests();
+  resetProviderCache();
   localStorage.clear();
 });
 
@@ -138,8 +173,7 @@ describe('档位', () => {
     await search(w, '余华有什么书');
     const before = calls.filter((c) => c.url.includes('/api/book/search')).length;
 
-    const buttons = w.findAll('.gear-btn');
-    await buttons[1]!.trigger('click');
+    await gearButton(w, '精准').trigger('click');
     await flushPromises();
 
     expect(w.find('.key-form').exists()).toBe(true);
@@ -153,7 +187,7 @@ describe('档位', () => {
     const { w } = mountWith();
     await search(w, '余华有什么书');
 
-    await w.findAll('.gear-btn')[1]!.trigger('click');
+    await gearButton(w, '精准').trigger('click');
     await flushPromises();
     await w.find('.key-input').setValue('sk-test-123');
     await w.find('.key-form').trigger('submit');
@@ -170,7 +204,7 @@ describe('档位', () => {
     stubAll(calls);
     const first = mountWith();
     await search(first.w, '余华有什么书');
-    await first.w.findAll('.gear-btn')[1]!.trigger('click');
+    await gearButton(first.w, '精准').trigger('click');
     await flushPromises();
     await first.w.find('.key-input').setValue('sk-keep');
     await first.w.find('.key-form').trigger('submit');
@@ -186,5 +220,179 @@ describe('档位', () => {
     const { w } = mountWith();
     await flushPromises();
     expect(w.find('.gear-bar').exists()).toBe(false);
+  });
+});
+
+describe('第三档：增强（本地语义，不用 key 也不花钱）', () => {
+  it('选增强档不弹 key 表单，直接重搜', async () => {
+    const calls: Call[] = [];
+    stubAll(calls);
+    const { w } = mountWith();
+    await search(w, '余华有什么书');
+
+    await gearButton(w, '增强').trigger('click');
+    await flushPromises();
+
+    expect(w.find('.key-form').exists()).toBe(false);
+    const enhanced = calls.filter((c) => c.url.includes('gear=enhanced'));
+    expect(enhanced.length).toBeGreaterThan(0);
+  });
+
+  it('增强档不带 key 头：它不花钱，就不该碰用户的 key', async () => {
+    const calls: Call[] = [];
+    stubAll(calls);
+    const { w } = mountWith();
+    await search(w, '余华有什么书');
+    await gearButton(w, '增强').trigger('click');
+    await flushPromises();
+
+    const enhanced = calls.filter((c) => c.url.includes('gear=enhanced'));
+    expect(enhanced[enhanced.length - 1]!.headers['X-Llm-Key']).toBeUndefined();
+  });
+
+  it('换档位要重新请求，不拿上一档的结果冒充', async () => {
+    const calls: Call[] = [];
+    stubAll(calls);
+    const { w } = mountWith();
+    await search(w, '余华有什么书');
+    await gearButton(w, '增强').trigger('click');
+    await flushPromises();
+
+    const gears = calls
+      .filter((c) => c.url.includes('/api/book/search'))
+      .map((c) => new URL(c.url, 'http://x').searchParams.get('gear'));
+    expect(gears).toEqual(['free', 'enhanced']);
+  });
+
+  it('档位存在本地：刷新后还是增强档', async () => {
+    const calls: Call[] = [];
+    stubAll(calls);
+    const first = mountWith();
+    await search(first.w, '余华有什么书');
+    await gearButton(first.w, '增强').trigger('click');
+    await flushPromises();
+
+    const second = mountWith();
+    await search(second.w, '余华有什么书');
+    expect(second.w.find('.gear-on').text()).toContain('增强');
+  });
+});
+
+describe('多厂商接入：别家的 key 也要真能用', () => {
+  /** 打开精准档的表单并填上 key */
+  async function openPrecise(w: ReturnType<typeof mount>): Promise<void> {
+    await gearButton(w, '精准').trigger('click');
+    await flushPromises();
+    await w.find('.key-input').setValue('sk-test');
+    await flushPromises();
+  }
+
+  it('厂商下拉里列出服务端的厂商，外加一条「自己填地址」', async () => {
+    const calls: Call[] = [];
+    stubAll(calls);
+    const { w } = mountWith();
+    await search(w, '余华有什么书');
+    await openPrecise(w);
+
+    const options = w.findAll('.key-select option').map((o) => o.text());
+    expect(options).toContain('智谱 GLM');
+    expect(options).toContain('DeepSeek');
+    expect(options).toContain('其他（自己填地址）');
+  });
+
+  it('选了 DeepSeek：请求头里带着厂商 id，不是永远打智谱', async () => {
+    const calls: Call[] = [];
+    stubAll(calls);
+    const { w } = mountWith();
+    await search(w, '余华有什么书');
+    await openPrecise(w);
+
+    await w.find('.key-select').setValue('deepseek');
+    await flushPromises();
+    await w.find('.key-form').trigger('submit');
+    await flushPromises();
+
+    const precise = calls.filter((c) => c.url.includes('gear=precise'));
+    expect(precise.length).toBeGreaterThan(0);
+    expect(precise[precise.length - 1]!.headers['X-Llm-Provider']).toBe('deepseek');
+  });
+
+  it('自填地址与模型名：两个都走请求头，且不进 URL', async () => {
+    const calls: Call[] = [];
+    stubAll(calls);
+    const { w } = mountWith();
+    await search(w, '余华有什么书');
+    await openPrecise(w);
+
+    await w.find('.key-select').setValue('custom');
+    await flushPromises();
+    // 地址要先勾「自己指定接口地址」才出现
+    await w.find('.key-check input').setValue(true);
+    await flushPromises();
+    await w.find('[aria-label="接口地址"]').setValue('https://my-gateway.example.com/v1');
+    await w.find('[aria-label="模型名"]').setValue('my-model');
+    await w.find('.key-form').trigger('submit');
+    await flushPromises();
+
+    const precise = calls.filter((c) => c.url.includes('gear=precise'));
+    const last = precise[precise.length - 1]!;
+    expect(last.headers['X-Llm-Base-Url']).toBe('https://my-gateway.example.com/v1');
+    expect(last.headers['X-Llm-Model']).toBe('my-model');
+    expect(last.url).not.toContain('my-gateway');
+  });
+
+  it('选了「其他」却没填地址：表单当场说清楚，不发请求', async () => {
+    const calls: Call[] = [];
+    stubAll(calls);
+    const { w } = mountWith();
+    await search(w, '余华有什么书');
+    await openPrecise(w);
+
+    await w.find('.key-select').setValue('custom');
+    await flushPromises();
+    await w.find('.key-form').trigger('submit');
+    await flushPromises();
+
+    expect(w.find('.key-error').exists()).toBe(true);
+    expect(calls.filter((c) => c.url.includes('gear=precise'))).toHaveLength(0);
+  });
+
+  it('换厂商后重搜，请求头跟着换：不会拿上一家的结果冒充', async () => {
+    const calls: Call[] = [];
+    stubAll(calls);
+    const { w } = mountWith();
+    await search(w, '余华有什么书');
+    await openPrecise(w);
+    await w.find('.key-form').trigger('submit');
+    await flushPromises();
+
+    const first = calls.filter((c) => c.url.includes('gear=precise')).pop()!;
+    expect(first.headers['X-Llm-Provider']).toBe('zhipu');
+
+    // 已经有 key 了，此时点「换厂商」重新打开表单
+    await w.find('.gear-link').trigger('click');
+    await flushPromises();
+    await w.find('.key-select').setValue('deepseek');
+    await flushPromises();
+    await w.find('.key-form').trigger('submit');
+    await flushPromises();
+
+    const precise = calls.filter((c) => c.url.includes('gear=precise'));
+    expect(precise[precise.length - 1]!.headers['X-Llm-Provider']).toBe('deepseek');
+  });
+
+  it('厂商配置存在本地：刷新后不用重选', async () => {
+    const calls: Call[] = [];
+    stubAll(calls);
+    const first = mountWith();
+    await search(first.w, '余华有什么书');
+    await openPrecise(first.w);
+    await first.w.find('.key-select').setValue('deepseek');
+    await flushPromises();
+    await first.w.find('.key-form').trigger('submit');
+    await flushPromises();
+
+    const saved = JSON.parse(localStorage.getItem('bookrx.llmcfg.v1') ?? '{}') as { providerId?: string };
+    expect(saved.providerId).toBe('deepseek');
   });
 });
