@@ -20,6 +20,27 @@ import { searchDouban } from './providers/douban.mjs';
 const MAX_QUERY = 80;
 
 /** 缓存键带上档位与模型：不同档位的排序结果不能互相污染 */
+/**
+ * 拉丁片段抽取：连续的 3 位以上字母/数字。
+ *
+ * 只针对拉丁片段是有意的。中文按字面模糊是合理的——搜「失恋」命中
+ * 《失恋33天》本来就对；但搜「zzzzz不存在」时豆瓣会返回《不存在的骑士》
+ * 《鱼不存在》，因为它只认「不存在」这三个字。这类结果会让用户觉得
+ * 「搜什么都有书」，比空白更糟：空白至少是诚实的。
+ */
+export function latinFragments(text) {
+  return String(text ?? '').toLowerCase().match(/[a-z0-9]{3,}/g) ?? [];
+}
+
+/** core 里的每个拉丁片段，至少要有一条结果的标题或作者包含它 */
+export function passesLatinCheck(books, fragments) {
+  if (fragments.length === 0) return true;
+  return books.some((b) => {
+    const hay = `${b.title ?? ''} ${(b.authors ?? []).join(' ')}`.toLowerCase();
+    return fragments.some((f) => hay.includes(f));
+  });
+}
+
 export function cacheKeyOf(query, gear, model) {
   const q = query.trim().toLowerCase();
   return gear === 'precise' ? `p|${model ?? 'default'}|${q}` : `f|${q}`;
@@ -89,6 +110,17 @@ export function createGateway(options = {}) {
       const out = { items: [], meta: { state: 'empty', gear } };
       // 空结果只短缓存：上游限流时也可能返回空，缓存一天等于把一次抖动
       // 变成一天的空结果
+      cache.set(key, out, 10 * 60 * 1000);
+      return out;
+    }
+
+    // 相关性闸门：上游的模糊匹配会把「zzzzz不存在」匹配成《不存在的骑士》。
+    // 一条都对不上就如实说没有，不要拿不相干的书凑数。
+    if (!passesLatinCheck(raw, latinFragments(lookup))) {
+      const out = {
+        items: [],
+        meta: { state: 'empty', gear, message: '这次没找到对得上的书，换个说法试试。' },
+      };
       cache.set(key, out, 10 * 60 * 1000);
       return out;
     }

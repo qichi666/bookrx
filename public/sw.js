@@ -23,7 +23,7 @@
  * 用户每打开一个新页面，那个页面的懒加载 chunk 也会顺带进缓存。
  */
 
-const CACHE = 'bookrx-v4';
+const CACHE = 'bookrx-v5';
 const NAV_FALLBACK = ['./index.html'];
 
 /** 页面侧上报的首屏资源清单。只收同源、只收 GET，别的来源不进缓存。 */
@@ -105,6 +105,17 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   if (!sameOrigin(req.url)) return;
+
+  /**
+   * 接口请求一律不进缓存。
+   *
+   * `/api/book/search` 是同源 GET，会落到最后那条「缓存优先」分支，后果有两个：
+   * 一是搜过的词永远先返回旧结果，服务端换了排序、修了数据，用户也看不见；
+   * 二是精准档的 key 放在请求头里，而缓存只按 URL 匹配（还 ignoreVary），
+   * 免费档与精准档会命中同一份缓存——用户以为切了档，其实拿到的是上一档的结果。
+   * 断网时让它自然失败即可，前端有专门的文案，本地库不受影响。
+   */
+  if (new URL(req.url).pathname.startsWith('/api/')) return;
 
   // 导航：网络优先（要拿到最新入口），失败才用缓存
   if (req.mode === 'navigate') {

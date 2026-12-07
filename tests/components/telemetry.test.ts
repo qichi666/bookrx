@@ -60,10 +60,18 @@ describe('telemetry', () => {
 });
 
 describe('AboutView', () => {
-  it('隐私声明三句话齐备，危机入口恰好 1 个', () => {
+  it('隐私声明如实披露联网检索，危机入口恰好 1 个', () => {
     const w = mount(AboutView);
-    expect(w.text()).toContain('所有数据只存在你自己的浏览器里');
-    expect(w.text()).toContain('我们看不到你');
+    const text = w.text();
+    // 本地数据的主权没变：书架、笔记、统计仍然只在本机
+    expect(text).toContain('只存在你自己的浏览器里');
+    // 联网检索上线后必须披露：搜索词会经中转去查豆瓣
+    expect(text).toContain('搜索词');
+    expect(text).toContain('豆瓣');
+    // 下面这些绝对化表述在联网检索之后不再成立，不许被加回来
+    expect(text).not.toContain('我们看不到你');
+    expect(text).not.toContain('根本没有服务器');
+    expect(text).not.toContain('不会把你的任何内容发出去');
     expect(w.element.querySelectorAll('[data-crisis-entry]')).toHaveLength(1);
   });
 

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DoubanBook } from '../../server/providers/douban.d.mts';
 import { createBreaker } from '../../server/lib/breaker.mjs';
 import { createCache } from '../../server/lib/cache.mjs';
-import { cacheKeyOf, createGateway } from '../../server/gateway.mjs';
+import { cacheKeyOf, createGateway, latinFragments, passesLatinCheck } from '../../server/gateway.mjs';
 
 function book(over: Partial<DoubanBook> & { title: string }): DoubanBook {
   return {
@@ -84,6 +84,49 @@ describe('网关：取数、排序、缓存', () => {
     expect((await gw({ q: '  ' })).meta.state).toBe('invalid');
     expect((await gw({ q: 'x'.repeat(200) })).meta.state).toBe('invalid');
     expect(provider).not.toHaveBeenCalled();
+  });
+});
+
+describe('网关：相关性闸门（别拿不相干的书凑数）', () => {
+  const KNIGHT = book({ sourceId: 'k1', title: '不存在的骑士', authors: ['卡尔维诺'], rating: 8.9, ratingCount: 31611 });
+  const FISH = book({ sourceId: 'k2', title: '鱼不存在', authors: ['露露·米勒'], rating: 8.3, ratingCount: 16168 });
+
+  it('乱敲的拉丁串对不上任何一条时返回空，而不是《不存在的骑士》', async () => {
+    const gw = gatewayWith(async () => [KNIGHT, FISH]);
+    const out = await gw({ q: 'zzzzz不存在' });
+    expect(out.meta.state).toBe('empty');
+    expect(out.items).toEqual([]);
+  });
+
+  it('拉丁词真出现在书名里就放行', async () => {
+    const py = book({ sourceId: 'p1', title: 'Python编程：从入门到实践', authors: ['Eric Matthes'], rating: 9.1, ratingCount: 8000 });
+    const gw = gatewayWith(async () => [py]);
+    const out = await gw({ q: 'Python编程' });
+    expect(out.meta.state).toBe('books');
+    expect(out.items[0]?.title).toContain('Python');
+  });
+
+  it('拉丁词出现在作者里也算对得上', async () => {
+    const py = book({ sourceId: 'p2', title: '流畅的 Python', authors: ['Luciano Ramalho'], rating: 9.0, ratingCount: 3000 });
+    const gw = gatewayWith(async () => [py]);
+    const out = await gw({ q: 'python' });
+    expect(out.meta.state).toBe('books');
+  });
+
+  it('纯中文查询不套这条规则：中文按字面模糊本来就是对的', async () => {
+    const gw = gatewayWith(async () => [KNIGHT]);
+    const out = await gw({ q: '不存在的书' });
+    expect(out.meta.state).toBe('books');
+  });
+
+  it('两字以内的拉丁词不触发（AI、C 语言这类太容易误伤）', () => {
+    expect(latinFragments('AI 时代')).toEqual([]);
+    expect(latinFragments('C 语言')).toEqual([]);
+    expect(latinFragments('python 入门')).toEqual(['python']);
+  });
+
+  it('没有任何拉丁片段时永远放行', () => {
+    expect(passesLatinCheck([KNIGHT], [])).toBe(true);
   });
 });
 

@@ -49,6 +49,10 @@ export interface GatewayOptions {
   now?: () => number;
 }
 
+export declare function latinFragments(text: unknown): string[];
+
+export declare function passesLatinCheck(books: readonly { title?: unknown; authors?: readonly unknown[] }[], fragments: readonly string[]): boolean;
+
 export declare function cacheKeyOf(query: string, gear: Gear, model?: string): string;
 
 export declare function createGateway(

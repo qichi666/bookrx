@@ -61,8 +61,9 @@ function submit(): void {
 
   <form v-if="editingKey" class="key-form" @submit.prevent="submit">
     <p class="key-note">
-      精准档要把候选书单交给模型重排，花的是你自己的额度。key 只存在这台设备的浏览器里，
-      不上传、不写日志；公共电脑上别填。
+      精准档要把候选书单交给模型重排，花的是你自己的额度。目前只接智谱 GLM
+      （默认 glm-4-flash，单次花费很低），别家的 key 会调不通。key 只存在这台设备的
+      浏览器里，不上传、不写日志；公共电脑上别填。
     </p>
     <div class="key-row">
       <input
@@ -70,7 +71,7 @@ function submit(): void {
         class="key-input"
         type="password"
         autocomplete="off"
-        placeholder="粘贴你的 key（GLM / DeepSeek / OpenAI 兼容均可）"
+        placeholder="粘贴智谱 GLM 的 key"
         aria-label="模型 API key"
       />
       <button type="submit" class="btn-primary" :disabled="draftKey.trim().length === 0">保存并重搜</button>

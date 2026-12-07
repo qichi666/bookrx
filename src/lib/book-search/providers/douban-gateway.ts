@@ -40,6 +40,12 @@ interface GatewayResponse {
   };
 }
 
+/**
+ * 默认等待上限。精准档要叠一次模型调用，所以给得更宽。
+ * 抽成常量是为了让测试能断言「两档不同」，而不是去读实现源码。
+ */
+export const GATEWAY_TIMEOUT_MS = { free: 12_000, precise: 30_000 } as const;
+
 export interface GatewayOutcome {
   ok: boolean;
   books: OnlineBook[];
@@ -68,11 +74,22 @@ function toBook(item: GatewayItem): OnlineBook {
 
 export async function searchViaGateway(
   query: string,
-  options: { gear?: Gear; apiKey?: string; fetchImpl?: typeof fetch } = {},
+  options: { gear?: Gear; apiKey?: string; fetchImpl?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<GatewayOutcome> {
   const gear: Gear = options.gear === 'precise' ? 'precise' : 'free';
   const doFetch = options.fetchImpl ?? fetch;
   const params = new URLSearchParams({ q: query, gear });
+
+  /**
+   * 前端也要有超时。
+   *
+   * 上游抓豆瓣限 8 秒，精准档还要再叠一次模型调用；网关自己会降级，但如果
+   * 连接一直挂着（部署平台冷启动、中间层丢包），界面就会无限转圈，用户唯一
+   * 的判断是「这东西坏了」。宁可到点主动放弃并说明，也不让页面吊着。
+   */
+  const timeoutMs = options.timeoutMs ?? GATEWAY_TIMEOUT_MS[gear];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   const headers: Record<string, string> = {};
   // key 只在精准档需要；免费档连头都不带，减少泄露面
@@ -81,7 +98,10 @@ export async function searchViaGateway(
   }
 
   try {
-    const res = await doFetch(`/api/book/search?${params.toString()}`, { headers });
+    const res = await doFetch(`/api/book/search?${params.toString()}`, {
+      headers,
+      signal: controller.signal,
+    });
     if (!res.ok) {
       return {
         ok: false,
@@ -113,11 +133,17 @@ export async function searchViaGateway(
       rerank: data.meta?.rerank ?? null,
     };
   } catch {
+    // 区分「等到超时」与「连不上」：前者是服务慢，后者多半是断网
+    const timedOut = controller.signal.aborted;
     return {
       ok: false,
       books: [],
       state: 'error',
-      message: '连不上本站的检索服务。检查一下网络，本地库不受影响。',
+      message: timedOut
+        ? `联网检索等太久了（${Math.round(timeoutMs / 1000)} 秒），这次先不查了。本地库不受影响。`
+        : '连不上本站的检索服务。检查一下网络，本地库不受影响。',
     };
+  } finally {
+    clearTimeout(timer);
   }
 }

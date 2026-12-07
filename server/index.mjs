@@ -72,11 +72,69 @@ function corsHeaders(origin) {
   };
 }
 
-async function serveStatic(res, pathname) {
+/**
+ * 限流键。
+ *
+ * 部署在反向代理后面时 `socket.remoteAddress` 是代理地址（回环或内网），
+ * 全站用户会挤在同一个计数桶里——正常访问几十次就集体 429。所以优先取
+ * 代理给的 XFF；只有当拿到的仍是内网/回环地址时，才用「地址 + UA」兜底，
+ * 至少同一个出口下的不同浏览器不互相挤。
+ *
+ * 这里不追求「不可绕过」：限流的目的是别把上游刷爆，不是安全边界。
+ * XFF 可以被伪造，绕过它的代价是拿到更多上游配额，不是拿到别人的数据。
+ */
+function isPrivateIp(value) {
+  const ip = String(value).replace(/^::ffff:/i, '');
+  if (ip === '' || ip === '::1') return true;
+  return (
+    /^127\./.test(ip) ||
+    /^10\./.test(ip) ||
+    /^192\.168\./.test(ip) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ||
+    /^f[cd][0-9a-f]{2}:/i.test(ip)
+  );
+}
+
+function clientKey(req) {
+  const forwarded = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
+  const ip = forwarded.length > 0 ? forwarded : String(req.socket.remoteAddress ?? '');
+  if (!isPrivateIp(ip)) return ip;
+  return `${ip}|${String(req.headers['user-agent'] ?? '').slice(0, 60)}`;
+}
+
+/** SPA 回退：hash 路由只有一个入口文件 */
+async function serveIndex(res, distDir) {
+  try {
+    const html = await readFile(join(distDir, 'index.html'));
+    res.writeHead(200, { 'Content-Type': MIME['.html'] });
+    res.end(html);
+  } catch {
+    res.writeHead(404).end('not found');
+  }
+}
+
+async function serveStatic(res, pathname, distDir) {
+  // decodeURIComponent 会抛：请求 `/%`、`/%E4` 这类畸形转义时是 URIError。
+  // 这个异常在 async handler 里没人接，Node 把未处理的 rejection 当致命错误，
+  // 直接退出进程——任何人都能用一条 curl 把服务打挂。所以先解，解不开就当
+  // 「这个文件不存在」，走 SPA 回退。
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    await serveIndex(res, distDir);
+    return;
+  }
+  // NUL 字节会被底层当字符串终止符，某些平台会截断路径，直接拒绝
+  if (decoded.includes('\0')) {
+    await serveIndex(res, distDir);
+    return;
+  }
+
   // 目录穿越防护：normalize 之后必须仍在 dist 内
-  const rel = normalizePath(decodeURIComponent(pathname)).replace(/^([/\\])+/, '');
-  const target = join(DIST, rel);
-  if (!target.startsWith(DIST)) {
+  const rel = normalizePath(decoded).replace(/^([/\\])+/, '');
+  const target = join(distDir, rel);
+  if (!target.startsWith(distDir)) {
     res.writeHead(403).end('forbidden');
     return;
   }
@@ -85,26 +143,24 @@ async function serveStatic(res, pathname) {
     res.writeHead(200, { 'Content-Type': MIME[extname(target)] ?? 'application/octet-stream' });
     res.end(buf);
   } catch {
-    // hash 路由只有一个入口文件，回退到 index.html
-    try {
-      const html = await readFile(join(DIST, 'index.html'));
-      res.writeHead(200, { 'Content-Type': MIME['.html'] });
-      res.end(html);
-    } catch {
-      res.writeHead(404).end('not found');
-    }
+    await serveIndex(res, distDir);
   }
 }
 
 export function createApp(options = {}) {
   const gateway = options.gateway ?? createGateway();
   const allow = createRateLimiter();
-  const allowOrigin = options.allowOrigin ?? '*';
+  /**
+   * 默认**不发** CORS 头：前端与接口同源，本来就不需要。
+   * 默认 `*` 等于允许任何网页跨域调这个网关，把豆瓣配额借给别人用。
+   * 只有显式配了 ALLOW_ORIGIN（例如前后端分域名）才开放。
+   */
+  const allowOrigin = options.allowOrigin ?? process.env.ALLOW_ORIGIN ?? null;
+  const distDir = options.distDir ?? DIST;
 
   return createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
-    const origin = req.headers.origin ?? allowOrigin;
-    const cors = corsHeaders(allowOrigin === '*' ? '*' : origin);
+    const cors = allowOrigin === null ? {} : corsHeaders(allowOrigin);
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204, cors).end();
@@ -122,8 +178,7 @@ export function createApp(options = {}) {
         sendJson(res, 405, { items: [], meta: { state: 'error', message: '只支持 GET' } });
         return;
       }
-      const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
-      if (!allow(ip)) {
+      if (!allow(clientKey(req))) {
         sendJson(res, 429, {
           items: [],
           meta: { state: 'error', message: '搜得有点快，歇一分钟再来。' },
@@ -147,14 +202,15 @@ export function createApp(options = {}) {
       return;
     }
 
-    await serveStatic(res, url.pathname);
+    await serveStatic(res, url.pathname, distDir);
   });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const server = createApp();
-  server.listen(PORT, () => {
+  // 必须绑 0.0.0.0：平台的反向代理从容器外部进来，只听 127.0.0.1 会连不上
+  server.listen(PORT, '0.0.0.0', () => {
     // 启动日志只报端口，不报任何环境变量（可能有 key）
-    console.log(`bookrx gateway listening on http://127.0.0.1:${PORT}`);
+    console.log(`bookrx gateway listening on 0.0.0.0:${PORT}`);
   });
 }
