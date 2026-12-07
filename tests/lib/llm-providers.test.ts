@@ -67,6 +67,19 @@ describe('厂商列表', () => {
     const list = await loadProviders(f as unknown as typeof fetch);
     expect(list.some((p) => p.id === 'custom')).toBe(true);
   });
+
+  it('发布链接带访问码时，拉厂商的请求要把码带上：平台按整条 URL 放行', async () => {
+    window.history.replaceState({}, '', '/?sharecode=SHARE123');
+    const f = vi.fn(async (_url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ providers: SERVER_LIST }),
+    }));
+    await loadProviders(f as unknown as typeof fetch);
+    const url = String(f.mock.calls[0]?.[0]);
+    expect(url).toContain('sharecode=SHARE123');
+    window.history.replaceState({}, '', '/');
+  });
 });
 
 describe('解析实际要用的端点', () => {

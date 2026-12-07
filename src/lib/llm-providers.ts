@@ -17,6 +17,7 @@
  */
 
 import type { LlmConfig } from './online-settings.js';
+import { apiUrl } from './api-url.js';
 
 /** 服务端返回的厂商信息（字段与 server/rank/providers.mjs 一致） */
 export interface LlmProvider {
@@ -67,7 +68,7 @@ export async function loadProviders(fetchImpl: typeof fetch = fetch): Promise<Ll
 
   pending = (async () => {
     try {
-      const res = await fetchImpl('/api/providers');
+      const res = await fetchImpl(apiUrl('/api/providers'));
       if (!res.ok) throw new Error(`status ${res.status}`);
       const data = (await res.json()) as { providers?: LlmProvider[] };
       const list = Array.isArray(data.providers) ? data.providers : [];

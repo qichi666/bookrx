@@ -185,4 +185,13 @@ describe('在线找书：档位', () => {
     expect(headers['X-Llm-Provider']).toBeUndefined();
     expect(headers['X-Llm-Base-Url']).toBeUndefined();
   });
+
+  it('发布链接带访问码时，请求会带上它：平台按整条 URL 放行，不带就 403', async () => {
+    window.history.replaceState({}, '', '/?sharecode=SHARE123');
+    const f = gatewayFetch({ items: [ITEM] });
+    vi.stubGlobal('fetch', f);
+    await findBooksOnline('三体', { gear: 'free' });
+    expect(String(f.mock.calls[0]?.[0])).toContain('sharecode=SHARE123');
+    window.history.replaceState({}, '', '/');
+  });
 });

@@ -15,6 +15,7 @@
 import type { OnlineBook } from '../types.js';
 import type { Gear } from '../../online-settings.js';
 import { normalizeGear } from '../../online-settings.js';
+import { apiUrl } from '../../api-url.js';
 
 interface GatewayItem {
   sourceId: string;
@@ -88,7 +89,6 @@ export async function searchViaGateway(
 ): Promise<GatewayOutcome> {
   const gear: Gear = normalizeGear(options.gear);
   const doFetch = options.fetchImpl ?? fetch;
-  const params = new URLSearchParams({ q: query, gear });
 
   /**
    * 前端也要有超时。
@@ -120,7 +120,7 @@ export async function searchViaGateway(
   }
 
   try {
-    const res = await doFetch(`/api/book/search?${params.toString()}`, {
+    const res = await doFetch(apiUrl('/api/book/search', { q: query, gear }), {
       headers,
       signal: controller.signal,
     });
