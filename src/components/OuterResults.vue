@@ -38,7 +38,7 @@ function why(hit: CandidateHit): string {
 
   <template v-if="hits.length > 0">
     <h3 class="cand-title">外围书库里还有 {{ hits.length }} 本</h3>
-    <p class="cand-note">这些书进了书库但没有人工标注，只保证对得上（书名、作者或主题），点开去豆瓣看。</p>
+    <p class="cand-note">这些书进了书库但没有人工标注，只保证书名或作者对得上；命中在哪看每条下面的说明，点开去豆瓣看。</p>
     <article v-for="c in hits" :key="c.book.id" class="cand-item">
       <div class="cand-head">
         <h4 class="cand-name">{{ c.book.title }}</h4>

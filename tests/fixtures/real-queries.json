@@ -1,0 +1,158 @@
+{
+  "_comment": "真实口语查询回归集。来源：2026-12-07 用户在线上版（bookrx-find-books）实测时打的原话，加上同批 18 句真实口语。不是我们自己想出来的句子——自己想出来的句子恰好绕开了真实用户最常见的句式（……什么书 / 怎么学 / 学完 X 接下来读什么），所以每轮都绿灯、一到用户手上就塌。任何一条退化，这个文件会让测试立刻红。",
+  "source": "用户 2026-12-07 实测截图（5 张）+ 追加真实口语 18 句",
+  "_forbidden_note": "这些书曾经被当成推荐结果推给用户，全是误报。核心库 6551 本外围池全是心理/成长/职场类书，学科提问在它这里只会出噪声。",
+  "forbidden_pool_titles": [
+    "金刚经",
+    "维摩诘经",
+    "天朝的崩溃",
+    "小镇喧嚣",
+    "小镜喧嚣",
+    "中国国家治理",
+    "苏轼十讲",
+    "西方哲学史",
+    "庄子今注",
+    "胖东来",
+    "现象学入门",
+    "最好的告别",
+    "狼人杀",
+    "腾讯元宝",
+    "苏菲的世界",
+    "为什么学生不喜欢上学",
+    "现代性的哲学话语",
+    "荣格心理学入门",
+    "如何说孩子",
+    "亲密关系"
+  ],
+  "cases": [
+    {
+      "query": "我要学代码。但是不知道看什么。给我推荐一本",
+      "intent": "subject",
+      "subject_tags_any": ["编程"],
+      "min_subject_hits": 1,
+      "outside": "代码",
+      "note": "用户截图 1：原本只给「网上检索没成功 + 库里没找到 + 外链」，本地一本都没有"
+    },
+    {
+      "query": "我要学美术，请给我推荐一本",
+      "intent": "subject",
+      "subject_tags_any": ["美术", "绘画"],
+      "min_subject_hits": 1,
+      "outside": "美术",
+      "note": "用户截图 2：原本同样空白，而且外链把整句「我要学美术」塞给了豆瓣"
+    },
+    {
+      "query": "我想学习代码，但是不知道怎么学，给我推荐一下",
+      "intent": "subject",
+      "subject_tags_any": ["编程"],
+      "min_subject_hits": 1,
+      "outside": "代码",
+      "note": "用户截图 5：原本返回《胖东来，你要怎么学》——命中的是「怎么学」三个字"
+    },
+    {
+      "query": "我刚学完漫画书记3000英语单词，请给我推荐下一本书",
+      "intent": "path",
+      "subject_tags_any": ["英语"],
+      "min_subject_hits": 1,
+      "outside": "英语单词",
+      "note": "用户截图 3+4：原本返回 8 本《金刚经·心经》《维摩诘经》《苏轼十讲》……全是误报，还排在正确的英语书前面"
+    },
+    {
+      "query": "想学吉他，入门该看什么书",
+      "intent": "path",
+      "subject_tags_any": ["吉他"],
+      "min_subject_hits": 1,
+      "outside": "吉他"
+    },
+    {
+      "query": "学摄影的入门书",
+      "intent": "path",
+      "subject_tags_any": ["摄影"],
+      "min_subject_hits": 1,
+      "outside": "摄影"
+    },
+    {
+      "query": "想学日语",
+      "intent": "subject",
+      "subject_tags_any": ["日语"],
+      "min_subject_hits": 1,
+      "outside": "日语"
+    },
+    {
+      "query": "想了解人工智能",
+      "intent": "subject",
+      "subject_tags_any": ["机器学习", "人工智能"],
+      "min_subject_hits": 1,
+      "outside": "人工智能"
+    },
+    {
+      "query": "想学写作",
+      "intent": "subject",
+      "subject_tags_any": ["写作"],
+      "min_subject_hits": 1,
+      "outside": "写作"
+    },
+    {
+      "query": "想学投资理财入门",
+      "intent": "path",
+      "subject_tags_any": ["投资"],
+      "min_subject_hits": 1,
+      "outside": "投资理财入门"
+    },
+    {
+      "query": "我想了解历史，读什么好",
+      "intent": "subject",
+      "subject_tags_any": ["历史"],
+      "min_subject_hits": 1,
+      "outside": "历史"
+    },
+    {
+      "query": "准备考研英语，该看什么书",
+      "intent": "subject",
+      "subject_tags_any": ["英语", "考研"],
+      "min_subject_hits": 1,
+      "outside": "考研英语"
+    },
+    {
+      "query": "学车考驾照要看什么书",
+      "intent": "subject",
+      "subject_tags_any": ["汽车"],
+      "min_subject_hits": 1,
+      "outside": "考驾照",
+      "note": "豆瓣没有驾照教材标签，本地只能给到汽车类；外链词必须是「考驾照」——「学」曾把「学车」削成「车」、「要看什么」曾跟着一起塞进搜索框"
+    },
+    {
+      "query": "我想减肥，有什么书推荐",
+      "intent": "chitchat",
+      "outside": "减肥",
+      "note": "本地没有健身/减肥分片，如实降级 + 给外链，不许硬凑书"
+    },
+    {
+      "query": "刚看完《活着》，接下来读什么",
+      "intent": "path",
+      "anchor_title": "活着",
+      "note": "路径意图必须成立：书名是起点不是要找的那本。原本判成 exact，只列《活着》《活着多好呀》"
+    },
+    {
+      "query": "给我推荐一本毛概",
+      "intent": "chitchat",
+      "pool_must_contain": ["毛泽东选集"],
+      "outside": "毛概",
+      "note": "老口径不许退化：俗称 → 真名"
+    },
+    {
+      "query": "推荐一边王阳明的书",
+      "intent": "chitchat",
+      "pool_must_contain_any": ["传习录", "王阳明"],
+      "outside": "王阳明",
+      "note": "老口径不许退化：「一本」打成「一边」仍要接住，且不许带出《语言本能》；外链词也只许是「王阳明」，不许带「一边」「的书」"
+    },
+    {
+      "query": "我刚学完高等数学2，但是我想继续专研下去，接下来该学什么书？",
+      "intent": "path",
+      "subject_tags_any": ["高等数学"],
+      "min_subject_hits": 1,
+      "outside": "高等数学2"
+    }
+  ]
+}

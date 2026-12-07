@@ -10,14 +10,21 @@
  *   node tools/fetch-subject-books.mjs                    # 全表，每标签 3 页
  *   node tools/fetch-subject-books.mjs --pages 4          # 每标签 4 页
  *   node tools/fetch-subject-books.mjs --tag 概率论       # 单标签试抓
+ *   node tools/fetch-subject-books.mjs --only-new         # 只抓本地还没有的标签（续跑用）
  *
  * 纪律：每请求间隔 >=500ms；失败 3 次退避重试；单标签失败不影响其它标签。
+ *
+ * 状态口径（别把"早就抓过"说成"抓不到"）：
+ *   ok      抓到新条目
+ *   cached  本地已有该标签的数据，本次没再请求豆瓣
+ *   empty   豆瓣上确实解析不出条目（标签可能不存在）
  */
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseTagPage } from './fetch-douban.mjs';
+import { getThroughChallenge } from './douban-challenge.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RAW_DIR = path.join(ROOT, 'catalog', 'raw');
@@ -34,11 +41,12 @@ const MAX_ATTEMPTS = 3;
 const TIMEOUT_MS = 15000;
 
 function parseArgs(argv) {
-  const out = { tag: null, pages: 3 };
+  const out = { tag: null, pages: 3, onlyNew: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--tag') out.tag = argv[(i += 1)];
     else if (a === '--pages') out.pages = Number(argv[(i += 1)]);
+    else if (a === '--only-new') out.onlyNew = true;
   }
   if (!Number.isInteger(out.pages) || out.pages < 1 || out.pages > 10) {
     throw new Error('--pages 须为 1-10 的整数');
@@ -54,12 +62,12 @@ async function fetchPage(tag, start) {
   let lastErr = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     try {
-      const res = await fetch(url, {
-        headers: { 'user-agent': UA, 'accept-language': 'zh-CN,zh;q=0.9' },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+      return await getThroughChallenge(url, {
+        ua: UA,
+        acceptLanguage: 'zh-CN,zh;q=0.9',
+        timeoutMs: TIMEOUT_MS,
+        onNote: (msg) => console.log(`  [质询] ${msg}`),
       });
-      if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
-      return await res.text();
     } catch (e) {
       lastErr = e;
       if (attempt < MAX_ATTEMPTS) await sleep(1000 * attempt);
@@ -82,6 +90,14 @@ async function loadDone() {
     }
   }
   return done;
+}
+
+/** 本地已有该标签的条目数（用于 --only-new 续跑） */
+function countLocal(tag, done) {
+  const prefix = `${tag}:`;
+  let n = 0;
+  for (const key of done) if (key.startsWith(prefix)) n += 1;
+  return n;
 }
 
 async function main() {
@@ -107,7 +123,15 @@ async function main() {
 
   for (const target of targets) {
     const { tag, clc, clc_label, domain_group } = target;
-    const stat = { tag, clc, clc_label, domain_group, pages_ok: 0, pages_empty: 0, parsed: 0, added: 0, status: 'ok' };
+    const stat = { tag, clc, clc_label, domain_group, pages_ok: 0, pages_empty: 0, parsed: 0, added: 0, cached: 0, status: 'ok' };
+    const localCount = countLocal(tag, done);
+    if (args.onlyNew && localCount > 0) {
+      stat.cached = localCount;
+      stat.status = 'cached';
+      summary.tags.push(stat);
+      console.log(`  ${tag} 本地已有 ${localCount} 条，--only-new 跳过`);
+      continue;
+    }
     for (let page = 0; page < args.pages; page += 1) {
       const start = page * PAGE_SIZE;
       let html;
@@ -143,16 +167,19 @@ async function main() {
       console.log(`${tag} start=${start} 解析 ${items.length} 条，新增 ${fresh} 条`);
       await sleep(gap());
     }
-    if (stat.added === 0 && stat.status === 'ok') stat.status = 'empty';
+    if (stat.added === 0 && stat.status === 'ok') stat.status = stat.parsed > 0 ? 'cached' : 'empty';
+    stat.cached = stat.cached || (stat.parsed > 0 ? stat.parsed - stat.added : 0);
     summary.tags.push(stat);
     console.log(`  ${tag} 合计 ${stat.added} 条（${stat.status}）`);
   }
 
   await writeFile(SUMMARY_FILE, `${JSON.stringify(summary, null, 2)}\n`, 'utf8');
   const ok = summary.tags.filter((t) => t.status === 'ok').length;
-  const failed = summary.tags.filter((t) => t.status !== 'ok' && t.status !== 'empty');
+  const failed = summary.tags.filter((t) => !['ok', 'empty', 'cached'].includes(t.status));
   console.log(`完成：${summary.tags.length} 个标签，${ok} 个成功，${failed.length} 个失败，本次新增 ${summary.tags.reduce((s, t) => s + t.added, 0)} 条`);
   if (failed.length) console.log(`失败标签：${failed.map((t) => `${t.tag}(${t.status})`).join('; ')}`);
+  const cached = summary.tags.filter((t) => t.status === 'cached');
+  if (cached.length) console.log(`本地已有未重抓：${cached.map((t) => `${t.tag}(${t.cached})`).join('; ')}`);
   console.log(`汇总 → ${path.relative(ROOT, SUMMARY_FILE)}`);
 }
 

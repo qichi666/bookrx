@@ -8,3 +8,4 @@ coverage/
 .workbuddy/
 .cache/
 .env
+vite.config.ts.timestamp-*

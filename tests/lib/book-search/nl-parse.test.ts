@@ -103,3 +103,71 @@ describe('outsideSearchTerm（外链兜底专用）', () => {
     expect(outsideSearchTerm('zzzz不存在zzzz')).toBe('zzzz不存在zzzz');
   });
 });
+
+/**
+ * 真实口语用例：这六句都来自线上实测的用户输入。
+ *
+ * 验收标准只有一条：**抽出来的词能直接当搜索词用**——
+ * 塞进豆瓣搜索框得回得来书，不是 0 结果。
+ * 老实现会把整句或半句话塞进去（「我要学美术」「看 书」「有 讲沟通表达的书」），
+ * 搜出去必然 0 结果，等于把系统自己的失败转嫁给用户。
+ */
+describe('outsideSearchTerm（真实口语：抽名词短语，不是整句）', () => {
+  it('「我要学美术，请给我推荐一本」→ 美术', () => {
+    expect(outsideSearchTerm('我要学美术，请给我推荐一本')).toBe('美术');
+  });
+
+  it('「学摄影的入门书」→ 摄影（剥掉「的入门书」尾巴）', () => {
+    expect(outsideSearchTerm('学摄影的入门书')).toBe('摄影');
+  });
+
+  it('「准备考研英语，该看什么书」→ 考研英语（后半句是问句壳，整段丢掉）', () => {
+    expect(outsideSearchTerm('准备考研英语，该看什么书')).toBe('考研英语');
+  });
+
+  it('「我想学习代码，但是不知道怎么学，给我推荐一下」→ 代码', () => {
+    expect(outsideSearchTerm('我想学习代码，但是不知道怎么学，给我推荐一下')).toBe('代码');
+  });
+
+  it('「有什么讲沟通表达的书」→ 沟通表达', () => {
+    expect(outsideSearchTerm('有什么讲沟通表达的书')).toBe('沟通表达');
+  });
+
+  it('「我刚学完漫画书记3000英语单词…」→ 英语单词（主题在数量词后面）', () => {
+    const s = '我刚学完漫画书记3000英语单词，请给我推荐下一本书';
+    expect(outsideSearchTerm(s)).toBe('英语单词');
+  });
+
+  it('抽出来的词一定够长、能搜：不是整句也不是半句话', () => {
+    const cases = [
+      '我要学美术，请给我推荐一本',
+      '学摄影的入门书',
+      '准备考研英语，该看什么书',
+      '我想学习代码，但是不知道怎么学，给我推荐一下',
+      '有什么讲沟通表达的书',
+      '我刚学完漫画书记3000英语单词，请给我推荐下一本书',
+    ];
+    for (const c of cases) {
+      const t = outsideSearchTerm(c);
+      expect(t.length).toBeGreaterThanOrEqual(2);
+      expect(t.length).toBeLessThanOrEqual(12);
+      expect(t).not.toBe(c);
+      expect(t).not.toMatch(/[，。？！；、]/); // 不许留标点
+      expect(t.trim()).toBe(t); // 不许留空格
+      expect(/[\u4e00-\u9fff]/.test(t) || /\d/.test(t)).toBe(true);
+    }
+  });
+
+  it('书名号剥掉：拿书名去外面搜，不带《》', () => {
+    expect(outsideSearchTerm('《活着》')).toBe('活着');
+  });
+
+  it('同一个正则反复用不串味（老实现的 lastIndex 隐患）', () => {
+    // 连着调用多次，结果必须稳定：切段用的正则不得带全局状态
+    const s = '我刚学完高等数学2，但是我想继续专研下去，接下来该学什么书？';
+    expect(outsideSearchTerm(s)).toBe('高等数学2');
+    expect(outsideSearchTerm(s)).toBe('高等数学2');
+    expect(outsideSearchTerm('我要学美术，请给我推荐一本')).toBe('美术');
+    expect(outsideSearchTerm(s)).toBe('高等数学2');
+  });
+});

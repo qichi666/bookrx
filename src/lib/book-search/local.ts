@@ -23,6 +23,7 @@ import type { CandidateBook } from '@/data/candidates.js';
 import type { CandidateHit } from '@/engine/search.js';
 import { authorKey, normalize } from '@/engine/text-match.js';
 import { cleanQueryTerms, queryTerms } from './nl-parse.js';
+import { suffixBatches } from './suffix-rules.js';
 import { SYNONYMS, SYNONYM_WEIGHT, synonymKeys } from './synonyms.js';
 
 /** 读音通道最多给几条：这一档误报率高，多了就像在乱推 */
@@ -41,9 +42,6 @@ const PINYIN_PREFIX_RATIO = 0.6;
 
 /** 人名后缀兜底的权重封顶：低于一切正经命中，高于读音近似（0.55） */
 const SUFFIX_WEIGHT_CAP = 0.8;
-
-/** 词长不足不做后缀兜底：切完只剩一两个字，全是噪声 */
-const SUFFIX_MIN_TERM = 4;
 
 /** pinyin-pro 有近 1MB，绝不能进首屏包：只在真要用兜底通道时才动态加载 */
 type PinyinFn = (text: string) => string;
@@ -89,11 +87,22 @@ interface Channel {
   fuzzy?: boolean;
 }
 
+/**
+ * 匹配模式：主词通道与后缀兜底通道允许命中的字段不一样。
+ *
+ * 后缀兜底是「切出来的碎片」，可信度远低于主词——「……该看什么书」切出的
+ * 「书」能命中所有作者名带「书店」的书。所以它只许走**书名与作者**
+ * 这两个「专名」字段，不许走副标题与标签（那两处是描述性文本，
+ * 碎片词撞上去必是巧合）。
+ */
+type MatchMode = 'primary' | 'suffix';
+
 /** 在一本书里找命中通道：返回它能命中的最高那一档 */
 function channelsFor(
   book: CandidateBook,
   terms: string[],
   synonymTerms: string[],
+  mode: MatchMode,
 ): Channel[] {
   const out: Channel[] = [];
   const title = normalize(book.title);
@@ -104,13 +113,21 @@ function channelsFor(
     const t = normalize(raw);
     if (t.length === 0) continue;
     if (title.includes(t)) out.push({ field: 'title', weight: 1, snippet: book.title });
-    if (subtitle.includes(t)) out.push({ field: 'subtitle', weight: 0.95, snippet: book.subtitle ?? '' });
+    if (mode === 'primary' && subtitle.includes(t)) {
+      out.push({ field: 'subtitle', weight: 0.95, snippet: book.subtitle ?? '' });
+    }
     if (authors.some((a) => a.includes(t))) {
       out.push({ field: 'author', weight: 0.9, snippet: book.authors.join(' / ') });
     }
+    if (mode !== 'primary') continue;
     for (const tag of book.tags ?? []) {
       const nt = normalize(tag);
-      if (nt.includes(t) || t.includes(nt)) {
+      // 只认**正向**包含（查询词本身就是标签，如「哲学」）。
+      // 反向包含（长查询里含短标签）会把「我想学习代码但是不知道怎么学」
+      // 命中成一堆标着「学习」的书——外围池的标签只有 16 个泛化词
+      // （哲学 / 思维 / 管理 / 人生 / 沟通…），每个覆盖 450~500 本，
+      // 一旦命中就是纯噪声。主题级请求由学科分片接，不走这条路。
+      if (nt.includes(t) && t.length >= 2) {
         out.push({ field: 'tags', weight: 0.7, snippet: tag });
       }
     }
@@ -136,11 +153,12 @@ function collectHits(
   books: readonly CandidateBook[],
   terms: string[],
   synonymTerms: string[],
+  mode: MatchMode,
   weightCap?: number,
 ): { book: CandidateBook; channel: Channel }[] {
   const scored: { book: CandidateBook; channel: Channel }[] = [];
   for (const b of books) {
-    const channels = channelsFor(b, terms, synonymTerms);
+    const channels = channelsFor(b, terms, synonymTerms, mode);
     if (channels.length === 0) continue;
     let best = channels.reduce((a, c) => (c.weight > a.weight ? c : a));
     if (weightCap !== undefined && best.weight > weightCap) {
@@ -152,34 +170,13 @@ function collectHits(
 }
 
 /**
- * 人名后缀兜底：主词全落空时，取词的末 3 字 / 末 2 字再试一轮。
- *
- * 动机是实测的「推荐一边王阳明的书」——哪怕「一本」打成「一边」这种噪声
- * 混进作者名，末 3 字「王阳明」仍是真人名，按它字面匹配就能接住。
+ * 后缀兜底的切分规则在 suffix-rules.ts（纯汉字、≥2 字、不含疑问词）。
+ * 这里只负责「切出来的词去匹配什么字段」这一层。
  *
  * 末 2 字为什么单独一档：二字组合撞车的概率高得多——「阳明」会撞上
  * 合著者「欧阳明亮」，带出《语言本能》这种毫不相关的书。所以末 3 字
  * 有命中就绝不动用末 2 字；真要用，还得过与拼音通道相同的质量门槛。
  */
-function suffixBatches(terms: string[]): string[][] {
-  const cjk = terms.filter((t) => t.length >= SUFFIX_MIN_TERM && /[\u4e00-\u9fff]/.test(t));
-  const uniq = (list: string[]): string[] => {
-    const out: string[] = [];
-    for (const s of list) {
-      // 后缀本身必须含汉字：纯字母尾巴（「zzz」这类）切出来只会是噪声
-      if (s.length < 2 || !/[\u4e00-\u9fff]/.test(s)) continue;
-      if (out.includes(s) || terms.includes(s)) continue;
-      out.push(s);
-    }
-    return out;
-  };
-  const last3 = uniq(cjk.map((t) => t.slice(-3)));
-  const last2 = uniq(cjk.map((t) => t.slice(-2))).filter((s) => !last3.includes(s));
-  const batches: string[][] = [];
-  if (last3.length > 0) batches.push(last3);
-  if (last2.length > 0) batches.push(last2);
-  return batches;
-}
 
 /** 后缀兜底命中的质量门槛：与读音通道同一口径，边角料不许借道进来 */
 function suffixQuality(b: CandidateBook): boolean {
@@ -211,15 +208,19 @@ export async function searchLocalTerms(
     }
   }
 
-  let scored = collectHits(books, terms, synonymTerms);
+  let scored = collectHits(books, terms, synonymTerms, 'primary');
 
   // 主词全落空 → 人名后缀兜底（末 3 字 → 末 2 字）→ 读音兜底，一档比一档弱：
   // 后缀命中权重压到 SUFFIX_WEIGHT_CAP，任何正经命中都排在它前面。
+  //
+  // 两道保险是这轮实测加的：① 后缀通道只走书名与作者（碎片词撞副标题/标签
+  // 必是巧合）；② 两批**都**过质量门槛（末 3 字以前不设限，
+  // 「王阳明」之外的碎片能混进冷门书）。《传习录》q=0.918 / votes=4070，
+  // 门槛下依然接得住。
   if (scored.length === 0) {
-    for (const [i, batch] of suffixBatches(terms).entries()) {
-      const hits = collectHits(books, batch, synonymTerms, SUFFIX_WEIGHT_CAP);
-      // 末 2 字那一批（i ≥ 1）误报多，必须再过一道质量门槛
-      scored = i === 0 ? hits : hits.filter((h) => suffixQuality(h.book));
+    for (const batch of suffixBatches(terms)) {
+      const hits = collectHits(books, batch, synonymTerms, 'suffix', SUFFIX_WEIGHT_CAP);
+      scored = hits.filter((h) => suffixQuality(h.book));
       if (scored.length > 0) break;
     }
   }

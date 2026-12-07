@@ -3,7 +3,8 @@
  * 校验学科书目分片（构建期工具，可单独运行）。
  *
  * 用法：node tools/verify-subjects.mjs
- * 检查：schema、id 唯一、clc 合法、subject_tags 与标签表一致、index 与实际文件一致。
+ * 检查：schema、id 唯一、clc 合法、subject_tags 与标签表一致、index 与实际文件一致、
+ *       运行时词表 src/data/subject-tags.ts 与标签表严格对齐。
  */
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
@@ -15,6 +16,8 @@ import { bucketOf } from './build-candidates.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RAW_FILE = path.join(ROOT, 'catalog', 'raw', 'douban-subjects.jsonl');
 const TAG_MAP = path.join(ROOT, 'catalog', 'subject-tag-map.json');
+const RUNTIME_TAGS = path.join(ROOT, 'src', 'data', 'subject-tags.ts');
+const DISTRESS_KEYWORDS = path.join(ROOT, 'src', 'data', 'free-text-keywords.ts');
 const OUT_DIR = path.join(ROOT, 'public', 'catalog', 'subjects');
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -26,6 +29,76 @@ const fail = (msg) => {
 
 function isStrArray(v) {
   return Array.isArray(v) && v.every((x) => typeof x === 'string' && x.length > 0);
+}
+
+/**
+ * 运行时词表与标签表必须严格对齐：
+ * 标签集一一对应、clc / clcLabel 完全一致、别名非空。
+ * 两边不一致时，浏览器端会按一个本地没有的标签去搜 —— 结果必然是空。
+ */
+async function checkRuntimeTags(map) {
+  let src;
+  try {
+    src = await readFile(RUNTIME_TAGS, 'utf8');
+  } catch (e) {
+    fail(`运行时词表读不到: ${e.message}`);
+    return;
+  }
+  const re = /\{\s*tag:\s*'([^']+)',\s*clc:\s*'([^']+)',\s*clcLabel:\s*'([^']+)',\s*aliases:\s*\[([^\]]*)\]\s*\}/g;
+  const runtime = new Map();
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    const [, tag, clc, clcLabel, aliasBlock] = m;
+    if (runtime.has(tag)) fail(`运行时词表重复标签 ${tag}`);
+    const aliases = [...aliasBlock.matchAll(/'([^']*)'/g)].map((x) => x[1]);
+    runtime.set(tag, { clc, clcLabel, aliases });
+  }
+  if (runtime.size === 0) fail('运行时词表解析不出任何条目（结构变了？）');
+
+  for (const t of map.tags) {
+    const r = runtime.get(t.tag);
+    if (!r) {
+      fail(`运行时词表缺少标签 ${t.tag}`);
+      continue;
+    }
+    if (r.clc !== t.clc) fail(`运行时词表 ${t.tag}: clc=${r.clc} 与标签表 ${t.clc} 不一致`);
+    if (r.clcLabel !== t.clc_label) fail(`运行时词表 ${t.tag}: clcLabel=${r.clcLabel} 与标签表 ${t.clc_label} 不一致`);
+    if (r.aliases.length === 0) fail(`运行时词表 ${t.tag}: 别名为空`);
+    if (r.aliases.some((a) => a.trim() === '')) fail(`运行时词表 ${t.tag}: 别名含空串`);
+  }
+  for (const tag of runtime.keys()) {
+    if (!map.tags.some((t) => t.tag === tag)) fail(`运行时词表多出标签 ${tag}（标签表里没有）`);
+  }
+
+  await checkDistressCollision(runtime);
+}
+
+/**
+ * 别名不许是困境词的子串。
+ *
+ * 为什么：意图分类里「命中学科词表」优先于「命中困境词」，所以一个别名
+ * 只要是困境词的子串，就会把「我不会表达」这类**难受的话**抢成学科检索——
+ * 用户看到的不是问卷，而是几本写作教材。这是把系统的核心能力弄丢，
+ * 而且丢得很安静（测试全绿，因为没有任何用例断言「我会表达」仍走问卷）。
+ */
+async function checkDistressCollision(runtime) {
+  let src;
+  try {
+    src = await readFile(DISTRESS_KEYWORDS, 'utf8');
+  } catch {
+    return; // 词表不在就跳过：不该因为读不到别人的文件就红
+  }
+  // 只取数组字面量里的字符串（键名带连字符，不参与匹配）
+  const phrases = [...src.matchAll(/\[([^\]]*)\]/g)]
+    .flatMap((block) => [...block[1].matchAll(/'([^']*)'/g)].map((x) => x[1]))
+    .filter((s) => s.length >= 2);
+  for (const [tag, r] of runtime) {
+    for (const a of [tag, ...r.aliases]) {
+      for (const p of phrases) {
+        if (p.includes(a)) fail(`运行时词表 ${tag}: 别名「${a}」是困境词「${p}」的子串，会抢走困境提问`);
+      }
+    }
+  }
 }
 
 function checkRecord(rec, clc, clcLabel, tagToClc, file, i) {
@@ -70,11 +143,17 @@ function checkRecord(rec, clc, clcLabel, tagToClc, file, i) {
 async function main() {
   const map = JSON.parse(await readFile(TAG_MAP, 'utf8'));
   const tagToClc = new Map(map.tags.map((t) => [t.tag, t.clc]));
+  // 学科分组按**标签 -> 分组**的映射算，与 build-subjects.mjs 同一口径。
+  // 早先这里按书里的豆瓣 domains 字段算，两者是不同的东西：豆瓣给一本书打的
+  // 标签跨学科（历史散文也会带 literature），照 domains 数出来的分组跟索引
+  // 对不上——索引记的是"带这个学科标签的书有多少"，那就该照标签算。
+  const domainOfTag = new Map(map.tags.map((t) => [t.tag, t.domain_group]));
   const allowedClc = new Set(Object.keys(map.clc_labels));
   for (const t of map.tags) {
     if (!allowedClc.has(t.clc)) fail(`标签表 ${t.tag}: clc=${t.clc} 未在 clc_labels 中`);
     if (t.clc_label !== map.clc_labels[t.clc]) fail(`标签表 ${t.tag}: clc_label 与 clc_labels 不一致`);
   }
+  await checkRuntimeTags(map);
 
   let index;
   try {
@@ -158,9 +237,11 @@ async function main() {
         if (!tagBooks.has(tag)) tagBooks.set(tag, new Set());
         tagBooks.get(tag).add(valid.id);
       }
-      for (const d of valid.domains) {
-        if (!domainBooks.has(d)) domainBooks.set(d, new Set());
-        domainBooks.get(d).add(valid.id);
+      for (const tag of valid.subject_tags) {
+        const g = domainOfTag.get(tag);
+        if (g === undefined) continue;
+        if (!domainBooks.has(g)) domainBooks.set(g, new Set());
+        domainBooks.get(g).add(valid.id);
       }
     });
     bookCount += seenPerShard.size;

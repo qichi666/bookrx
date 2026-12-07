@@ -7,7 +7,10 @@ import { resetCandidateCacheForTests } from '@/data/candidates.js';
 import { resetSubjectCacheForTests } from '@/data/subjects.js';
 import { resetPathGraphForTests } from '@/data/path-graph.js';
 import SearchPanel from '@/components/SearchPanel.vue';
+import OuterResults from '@/components/OuterResults.vue';
 import { classifyIntent } from '@/lib/book-search/intent.js';
+import type { CandidateBook } from '@/data/candidates.js';
+import type { CandidateHit } from '@/engine/search.js';
 
 /**
  * S3 验收：学科路径型提问必须有自己的出口。
@@ -193,5 +196,50 @@ describe('学科检索（真实分片 + 真实组件）', () => {
     const peers = w.findAll('.path-peer-list li').map((n) => n.text());
     expect(peers).toHaveLength(1);
     expect(peers[0]).toContain(peer.title);
+  });
+});
+
+/**
+ * 组件层验收：外链兜底与外围书库说明。
+ *
+ * 两条都是「界面上的话」这一层：
+ * ① 空态里给用户的关键词必须是名词短语——整句塞进豆瓣搜索框必然 0 结果，
+ *    等于把系统自己的失败转嫁给用户；
+ * ② 外围书库的说明只能承诺真正做到的事（书名或作者对得上）。
+ *    主题通道匹配的是豆瓣标签（「读书」「好书」这类泛词），会带出毫不相关的书，
+ *    所以说明里不许出现「主题」。
+ */
+describe('外链兜底与外围书库说明（组件层）', () => {
+  it('空态给的是名词短语，不是用户整句', async () => {
+    // 什么都不 stub：默认桩让所有本地数据源都取不到，正好落到空态
+    const { w } = mountWith();
+    await w.find('input').setValue('我要学拓扑量子场论');
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    await vi.waitFor(() => {
+      expect(w.text()).toContain('库里没找到和「拓扑量子场论」相关的书');
+    });
+    expect(w.text()).not.toContain('我要学拓扑量子场论');
+  });
+
+  it('外围书库说明只承诺「书名或作者对得上」，不提主题', () => {
+    const book: CandidateBook = {
+      id: 'x1',
+      title: '示例书',
+      subtitle: '副标题',
+      authors: ['某作者'],
+      publisher: '某出版社',
+      year: 2020,
+      q: 8,
+      bucket: 'high',
+      votes: 100,
+      tags: ['读书'],
+      domains: [],
+      url: 'https://example.com/1',
+    };
+    const hit: CandidateHit = { book, field: 'tags', snippet: '读书', editions: 0 };
+    const w = mount(OuterResults, { props: { hits: [hit], loading: false } });
+    expect(w.text()).toContain('书名或作者对得上');
+    expect(w.text()).not.toContain('作者或主题');
   });
 });

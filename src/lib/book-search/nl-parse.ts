@@ -116,29 +116,11 @@ export function cleanQueryTerms(input: string): string {
 }
 
 /**
- * 外链兜底专用：从长句里抠出最短的实质检索词。
- *
- * 与 queryTerms 的区别：这里是「最后一步」，宁可略微激进也不许把整句
- * 塞进豆瓣搜索框——「我刚学完高等数学2，但是我想继续专研下去…」
- * 搜出去必然 0 结果，等于把系统自己的失败转嫁给用户。
- * 只用于外链文案，**不参与本地检索**，所以不会污染 queryTerms 的确定性。
+ * 外链兜底用词已抽到 outside-term.ts（切段 / 剥壳 / 剥尾 / 挑选四步）。
+ * 这里再导出一次，调用方不必改 import 路径。
  */
-const OUTSIDE_SPLIT = /[，。？！；,?!;]|但是|不过|然后|接下来|之后|我想|帮我|请问/g;
-const OUTSIDE_LEAD = /^(?:我|刚|已经|曾|之前|现在|最近|刚学完|学完|看完|读过|学过|听说|想|要|在|准备|打算|继续|该|请|给我)+/;
+export { outsideSearchTerm } from './outside-term.js';
 
-export function outsideSearchTerm(input: string): string {
-  const first = queryTerms(input)[0] ?? input.trim();
-  if (first.length <= 18 && !OUTSIDE_SPLIT.test(first)) return first;
-  OUTSIDE_SPLIT.lastIndex = 0;
-  const parts = first
-    .split(OUTSIDE_SPLIT)
-    .map((s) => stripFillers(s))
-    .map((s) => s.replace(OUTSIDE_LEAD, '').replace(/^[的了过呀吗呢]+/, '').trim())
-    .filter((s) => s.length >= 2 && s.length <= 24);
-  if (parts.length === 0) return first.slice(0, 24);
-  // 带数字的段优先（「高等数学2」这种学科名），否则取最短的一段
-  return parts.find((s) => /\d/.test(s)) ?? parts.reduce((a, b) => (b.length < a.length ? b : a));
-}
 
 /** 正则第 1 个捕获组：match 成功但 TS 层面仍可能 undefined，统一兜成空串 */
 function group1(m: RegExpMatchArray): string {

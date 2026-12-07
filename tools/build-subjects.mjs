@@ -60,6 +60,7 @@ async function main() {
   const byTag = {};
   const byDomainGroup = {};
   let unknownTagHits = 0;
+  let booksInShard = 0;
   for (const r of valid) {
     const q = qualityOf(r.rating, r.votes, cMean);
     const base = {
@@ -90,6 +91,10 @@ async function main() {
       perClc.get(meta.clc).tags.push(tag);
     }
     for (const d of domainGroups) byDomainGroup[d] = (byDomainGroup[d] || 0) + 1;
+    // 一本书的标签全都不在词表里（改过词表、留下了旧标签的抓取记录），
+    // 它就不属于任何分片。这种书不进本层，total 也不该把它算进来——
+    // 否则 index.total 与分片里的唯一书数对不上，校验器会红。
+    if (perClc.size > 0) booksInShard += 1;
     for (const [clc, info] of perClc) {
       if (!byClc.has(clc)) byClc.set(clc, []);
       byClc.get(clc).push({
@@ -125,18 +130,24 @@ async function main() {
     source_file: 'catalog/raw/douban-subjects.jsonl',
     source_sha256: sourceSha,
     source_lines: lines.length,
-    total: valid.length,
+    total: booksInShard,
     shard_total: [...byClc.values()].reduce((s, recs) => s + recs.length, 0),
     by_clc: shardIndex,
     by_tag: byTag,
     by_domain_group: byDomainGroup,
-    dropped: { invalid: dropped, bad_json: badJson, tag_not_in_map: unknownTagHits },
+    dropped: {
+      invalid: dropped,
+      bad_json: badJson,
+      tag_not_in_map: unknownTagHits,
+      books_without_mapped_tag: valid.length - booksInShard,
+    },
     prior: { m: M_PRIOR, c_mean: Math.round(cMean * 1000) / 1000, min_votes: MIN_VOTES },
   };
   await writeFile(path.join(OUT_DIR, 'index.json'), `${JSON.stringify(index, null, 2)}\n`, 'utf8');
 
   console.log('学科书目层构建完成');
   console.log(`  原始行 ${lines.length}（坏行 ${badJson}）-> 合并去重 ${merged.length} -> 有效 ${valid.length}（丢弃 ${dropped}）`);
+  console.log(`  进分片 ${booksInShard} 本（标签不在词表、不属于任何分片 ${valid.length - booksInShard} 本）`);
   console.log(`  全库均分 C=${index.prior.c_mean}，先验 m=${M_PRIOR}`);
   console.log(`  分片：${Object.entries(shardIndex).map(([c, v]) => `${c}=${v.count}`).join(' ')}`);
   console.log(`  索引：${path.relative(ROOT, path.join(OUT_DIR, 'index.json'))}`);

@@ -224,6 +224,7 @@ export function searchCandidates(
   query: string,
   books: readonly CandidateBook[],
   limit = 12,
+  options: { fuzzy?: boolean } = {},
 ): CandidateHit[] {
   const q = normalize(query);
   if (q.length === 0) return [];
@@ -243,7 +244,10 @@ export function searchCandidates(
   // 旧实现在每一本未严格命中的书上单独跑近似匹配，于是严格命中与近似命中混在一起
   // （且没有标记），用户看到的「书名命中」可能根本不是这个书名；
   // 顺带把全表 6551 本 × 三个窗口的编辑距离都算了一遍。
-  if (matched.length === 0 && q.length >= FUZZY_MIN_QUERY) {
+  //
+  // `fuzzy: false` 是给「逐词精确通道」用的：那条通道每个词都可能触发一次
+  // 全库模糊扫描，一个长句切成几个词就是几次扫，误报成倍放大。
+  if (matched.length === 0 && options.fuzzy !== false && q.length >= FUZZY_MIN_QUERY) {
     for (const b of misses) {
       const n = norm.get(b);
       if (n !== undefined && fuzzyContains(n.title, q)) {

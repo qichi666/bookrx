@@ -9,6 +9,7 @@ import { ref, type Ref } from 'vue';
 import type { CandidateHit } from '@/engine/search.js';
 import { classifyIntent, type IntentResult } from './intent.js';
 import { findPath, type PathStep } from './path-search.js';
+import { searchPool } from './pool-search.js';
 import { searchSubjects } from './subject-search.js';
 
 export interface SubjectState {
@@ -43,7 +44,25 @@ export function useSubjectSearch(): {
       note: intent.pathSignal !== undefined ? `识别到你在问「${intent.pathSignal}」之后的书。` : '',
       intent,
     };
-    if (intent.subjects.length === 0) return intent;
+    if (intent.subjects.length === 0) {
+      // 路径意图但没有学科标签：「刚看完《活着》，接下来读什么」。
+      // 锚点就是句中那本书——去外围池把它按完整书名找出来，找到才谈顺序，
+      // 找不到就什么都不说（宁可没结果，也不要编一条推荐路径）。
+      if (intent.primary === 'path' && intent.anchorTitle !== undefined) {
+        const pool = await searchPool(query);
+        if (seq !== currentSeq()) return intent;
+        const anchor = pool[0] ?? null;
+        if (anchor !== null) {
+          const path = await findPath(anchor, anchor.book.clc);
+          if (seq !== currentSeq()) return intent;
+          subject.value.pathSteps = path.steps;
+          subject.value.pathNote = path.hasPath
+            ? ''
+            : '这本书的下一步顺序还没整理好，先看看同一本的方向。';
+        }
+      }
+      return intent;
+    }
 
     subject.value.loading = true;
     try {

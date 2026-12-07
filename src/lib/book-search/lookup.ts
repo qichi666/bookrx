@@ -100,7 +100,7 @@ export async function findBooksOnline(input: string): Promise<OnlineOutcome> {
       state: 'off',
       books: [],
       query: q,
-      message: '在线检索连续几次都没成功（可能断网了），先歇一会儿。可以去豆瓣或微信读书直接搜。',
+      message: '在线检索连着几次都没成功——这条通道在很多网络环境里长期连不上，不是你操作的问题。先歇一会儿，可以去豆瓣或微信读书直接搜。',
     };
   }
 
@@ -117,9 +117,13 @@ export async function findBooksOnline(input: string): Promise<OnlineOutcome> {
 
   if (!ol.ok && !gb.ok) {
     failStreak += 1;
-    // 文案先说「发生了什么、怎么办」，源站名放在括号里当佐证——
-    // 甩一串 HTTP 错误对用户没有任何帮助。
-    const detail = ol.error ?? gb.error ?? '';
+    /**
+     * 失败是**常态**，不是用户操作错：这两个源在大陆网络里基本不可达，
+     * 说成「暂时没响应」等于把通道的长期问题说成偶发抖动——
+     * 用户会以为是自己哪里没按对，然后反复重试。
+     * 所以明说「长期连不上」，并交代清楚：本地这一层不受影响。
+     * 原始错误串（"暂时没响应"）不再往界面上送，与这句话自相矛盾。
+     */
     // 兜底链接必须用抽出来的关键词，不能把整句原样塞进去——
     // 「我刚学完高等数学2，但是我想继续专研下去…」搜出去必然 0 结果，
     // 等于把系统自己的失败伪装成「外面也没这书」。
@@ -128,7 +132,7 @@ export async function findBooksOnline(input: string): Promise<OnlineOutcome> {
       state: 'error',
       books: [],
       query: q,
-      message: `网上检索这会儿没成功，可能是网络不通${detail ? `（${detail}）` : ''}。可以稍后再试，或直接去豆瓣、微信读书搜「${hint}」。`,
+      message: `网上检索这会儿没成功：Open Library 与 Google Books 长期连不上，是常态不是你的问题。本地已有结果不用看这段；去豆瓣、微信读书搜「${hint}」。`,
     };
   }
   failStreak = 0;

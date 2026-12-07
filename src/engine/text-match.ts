@@ -39,11 +39,15 @@ export function withinOneEdit(a: string, b: string): boolean {
 /**
  * 查询串是否约等于 haystack 的某一段（允许差一个字）。
  *
- * 只在严格命中为 0 时用，且查询至少 3 个字——两个字做近似匹配全是噪声。
- * 只比对「与查询等长 ±1」的窗口，不拿查询和整条长标题算距离：
- * 否则长标题永远距离远，短标题永远距离近，排序会变成按标题长度排。
+ * 只在严格命中为 0 时用，且查询至少 4 个字。
+ *
+ * **为什么是 4 而不是 3**：中文按字符算编辑距离，3 个字太容易撞车。
+ * 实测「学日语」会命中《现代性的哲学话语》——窗口「学话语」与「学日语」
+ * 只差一个「话」字，编辑距离确实是 1，但两者是完全不同的词。中文没有
+ * 空格，算法看不见词边界，3 字级的模糊基本是在赌。4 字以上才稳到
+ * 能用（「被讨厌的勇气」这种真·少打一字仍然接得住）。
  */
-export const FUZZY_MIN_QUERY = 3;
+export const FUZZY_MIN_QUERY = 4;
 
 export function fuzzyContains(haystack: string, q: string): boolean {
   if (q.length < FUZZY_MIN_QUERY) return false;

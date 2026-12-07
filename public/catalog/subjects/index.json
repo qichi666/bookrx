@@ -1,11 +1,16 @@
 {
   "generated_at": "2026-12-07",
   "source_file": "catalog/raw/douban-subjects.jsonl",
-  "source_sha256": "538757ef3317c76232a0ab552532e4b2eeadd8a3210176e2777f3d11a1f1b8a7",
-  "source_lines": 1070,
-  "total": 1018,
-  "shard_total": 1032,
+  "source_sha256": "3d416c19ef8c228ed243910e0e480dc933d06f4e41c83f0dcd66e97dfcb396d7",
+  "source_lines": 2719,
+  "total": 2199,
+  "shard_total": 2229,
   "by_clc": {
+    "B": {
+      "clc_label": "哲宗",
+      "file": "B.json",
+      "count": 119
+    },
     "D": {
       "clc_label": "法律",
       "file": "D.json",
@@ -14,7 +19,7 @@
     "F": {
       "clc_label": "经济",
       "file": "F.json",
-      "count": 116
+      "count": 225
     },
     "G": {
       "clc_label": "教育考试",
@@ -24,7 +29,22 @@
     "H": {
       "clc_label": "语言",
       "file": "H.json",
-      "count": 60
+      "count": 165
+    },
+    "I": {
+      "clc_label": "文学",
+      "file": "I.json",
+      "count": 155
+    },
+    "J": {
+      "clc_label": "艺术",
+      "file": "J.json",
+      "count": 397
+    },
+    "K": {
+      "clc_label": "历史地理",
+      "file": "K.json",
+      "count": 79
     },
     "O": {
       "clc_label": "数学",
@@ -46,10 +66,15 @@
       "file": "R.json",
       "count": 60
     },
+    "T": {
+      "clc_label": "工业技术",
+      "file": "T.json",
+      "count": 118
+    },
     "TP": {
       "clc_label": "计算机科学",
       "file": "TP.json",
-      "count": 276
+      "count": 391
     }
   },
   "by_tag": {
@@ -63,36 +88,76 @@
     "算法": 51,
     "离散数学": 54,
     "Python": 41,
+    "人工智能": 40,
     "编程": 60,
     "数据结构": 48,
     "计算机": 60,
     "物理": 60,
+    "C语言": 30,
+    "前端": 34,
+    "Java": 28,
+    "工程": 32,
     "英语": 60,
+    "英语学习": 40,
+    "英语口语": 29,
+    "书法": 40,
     "法律": 60,
+    "哲学": 40,
     "化学": 59,
     "经济学": 60,
+    "投资": 40,
+    "股票": 40,
     "会计": 57,
-    "医学": 60
+    "医学": 60,
+    "绘画": 40,
+    "美术": 40,
+    "素描": 36,
+    "美学": 40,
+    "日语": 40,
+    "营销": 40,
+    "设计": 40,
+    "水彩": 37,
+    "宗教": 40,
+    "油画": 30,
+    "摄影": 40,
+    "建筑": 40,
+    "电影": 40,
+    "音乐": 40,
+    "吉他": 28,
+    "文学史": 40,
+    "诗歌": 40,
+    "文学": 40,
+    "写作": 40,
+    "历史": 40,
+    "机械": 23,
+    "汽车": 23,
+    "考古": 40
   },
   "by_domain_group": {
     "math": 288,
-    "cs": 276,
+    "cs": 391,
     "exam": 53,
     "physics": 60,
-    "language": 60,
+    "engineering": 118,
+    "language": 165,
+    "art": 397,
     "law": 60,
+    "philosophy": 119,
     "chemistry": 59,
-    "economics": 116,
-    "medicine": 60
+    "economics": 225,
+    "medicine": 60,
+    "literature": 155,
+    "history": 79
   },
   "dropped": {
     "invalid": 0,
     "bad_json": 0,
-    "tag_not_in_map": 0
+    "tag_not_in_map": 399,
+    "books_without_mapped_tag": 310
   },
   "prior": {
     "m": 50,
-    "c_mean": 0.855,
+    "c_mean": 0.853,
     "min_votes": 10
   }
 }
