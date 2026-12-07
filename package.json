@@ -1,6 +1,7 @@
 {
   "name": "bookrx",
   "version": "0.1.0",
+  "description": "说清此刻的困境，给 5 本确实对味的书：本地优先、可复现的七因子推荐 + 自带阅读器 + 豆瓣联网找书",
   "private": true,
   "type": "module",
   "engines": {
