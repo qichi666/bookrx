@@ -8,8 +8,8 @@
 import { ref, type Ref } from 'vue';
 import type { CandidateHit } from '@/engine/search.js';
 import { classifyIntent, type IntentResult } from './intent.js';
-import { findPath, type PathStep } from './path-search.js';
-import { searchPool } from './pool-search.js';
+import { currentStep, findPath, sameAuthorSteps, type PathStep } from './path-search.js';
+import { findAnchor } from './pool-search.js';
 import { searchSubjects } from './subject-search.js';
 
 export interface SubjectState {
@@ -46,19 +46,34 @@ export function useSubjectSearch(): {
     };
     if (intent.subjects.length === 0) {
       // 路径意图但没有学科标签：「刚看完《活着》，接下来读什么」。
-      // 锚点就是句中那本书——去外围池把它按完整书名找出来，找到才谈顺序，
-      // 找不到就什么都不说（宁可没结果，也不要编一条推荐路径）。
+      // 锚点就是句中那本书——去外围池把它按完整书名找出来，找到才谈顺序。
       if (intent.primary === 'path' && intent.anchorTitle !== undefined) {
-        const pool = await searchPool(query);
+        const anchorTitle = intent.anchorTitle;
+        const anchor = await findAnchor(query);
         if (seq !== currentSeq()) return intent;
-        const anchor = pool[0] ?? null;
-        if (anchor !== null) {
-          const path = await findPath(anchor, anchor.book.clc);
-          if (seq !== currentSeq()) return intent;
+        if (anchor === null) {
+          // 连锚点书都没有：不要留一句「先看看同一本的方向」——
+          // 页面上根本没有书可看。空态那句「库里没找到…」由 SearchPanel 出，
+          // 这里只说顺序排不了，两句角度不同、不重复。
+          subject.value.pathNote = `没法从《${anchorTitle}》往下排——换成说「我想学 XX」，我按学科给你。`;
+          return intent;
+        }
+        const path = await findPath(anchor, anchor.book.clc);
+        if (seq !== currentSeq()) return intent;
+        if (path.hasPath) {
           subject.value.pathSteps = path.steps;
-          subject.value.pathNote = path.hasPath
-            ? ''
-            : '这本书的下一步顺序还没整理好，先看看同一本的方向。';
+          return intent;
+        }
+        // 图里没有这本的边（路径图只覆盖 TP/O 两类共 51 本，文学类不在其中）。
+        // 退到「同一个作者的其他书」：作者是书自带的硬事实，不需要推断，也就不会编。
+        // 连它都没有才如实说没有——绝不用同层或泛标签凑一条假路径。
+        const sameAuthor = await sameAuthorSteps(anchor, anchor.book.clc);
+        if (seq !== currentSeq()) return intent;
+        subject.value.pathSteps = [currentStep(anchor), ...sameAuthor];
+        // 有同作者时不再加一句提示：路径区里已经写着「这本的阅读顺序还没
+        // 整理好。同一个作者是书自带的硬事实…」，外面再来一句就是同一句话说两遍。
+        if (sameAuthor.length === 0) {
+          subject.value.pathNote = '这本的阅读顺序还没整理好，库里也没有同一个作者的其他书。想按学科找，直接说「我想学 XX」。';
         }
       }
       return intent;

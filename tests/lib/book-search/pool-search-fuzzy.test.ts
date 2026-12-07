@@ -41,7 +41,7 @@ vi.mock('@/engine/search.js', async (importOriginal) => {
   };
 });
 
-const { searchPool } = await import('@/lib/book-search/pool-search.js');
+const { searchPool, findAnchor } = await import('@/lib/book-search/pool-search.js');
 
 /** 本地书目层只从本站加载，测试里直接喂本地文件，不打公网 */
 function stubLocalCatalog(): void {
@@ -65,13 +65,19 @@ describe('外围池精确通道的调用契约', () => {
     }
   });
 
-  it('路径意图查锚点书时同样关闭模糊', async () => {
+  it('路径意图解析锚点书时同样关闭模糊', async () => {
     calls.length = 0;
     stubLocalCatalog();
-    await searchPool('刚看完《活着》，接下来读什么');
+    const anchor = await findAnchor('刚看完《活着》，接下来读什么');
+    expect(anchor?.book.title).toBe('活着');
     expect(calls.length).toBeGreaterThan(0);
     for (const c of calls) {
       expect(c.options?.fuzzy, `查询「${c.query}」没有显式关闭模糊`).toBe(false);
     }
+  });
+
+  it('路径意图不往外围池吐书：锚点属于「你现在这本」，不是外围书库结果', async () => {
+    stubLocalCatalog();
+    expect(await searchPool('刚看完《活着》，接下来读什么')).toEqual([]);
   });
 });

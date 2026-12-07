@@ -43,7 +43,9 @@ const noResult = computed(
     !outerLoading.value &&
     !onlineLoading.value &&
     !subject.value.loading &&
-    subject.value.hits.length === 0,
+    subject.value.hits.length === 0 &&
+    // 路径区有内容（「你现在这本」/同作者）就不算空，否则同页自相矛盾
+    subject.value.pathSteps.length === 0,
 );
 /** 有一本以上是「差一个字」兜底命中的——必须在标题上方说清楚，不能让它冒充精确命中 */
 const hasFuzzy = computed(() => bookHits.value.some((h) => h.fuzzy));

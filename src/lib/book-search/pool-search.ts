@@ -42,15 +42,12 @@ export async function searchPool(query: string): Promise<CandidateHit[]> {
   const books = await loadCandidateBooks();
   if (books === null) return [];
 
-  // 学科意图交给学科分片，路径意图只留锚点书——理由见文件头①
+  // 学科意图交给学科分片，路径意图也不在这里出书——理由见文件头①。
+  // 路径意图尤其不能：锚点书是用户**刚看完的那本**，混进「外围书库」
+  // 会让它出现在推荐位一次（实测《活着》就是这么重复的），
+  // 锚点由 findAnchor 单独解析、在路径区以「你现在这本」显示。
   const intent = classifyIntent(query);
-  if (intent.primary === 'subject') return [];
-  if (intent.primary === 'path') {
-    const anchor = intent.anchorTitle;
-    if (anchor === undefined) return [];
-    return searchCandidates(anchor, books, 4, { fuzzy: false })
-      .filter((h) => flatTitle(h.book.title) === flatTitle(anchor));
-  }
+  if (intent.primary === 'subject' || intent.primary === 'path') return [];
 
   // 精确通道按词逐个查：整句「推荐一本王阳明的书」永远匹配不上任何字段，
   // 拆出「王阳明」才能命中作者与书名。词序即优先级，先查的词排前面。
@@ -74,4 +71,21 @@ export async function searchPool(query: string): Promise<CandidateHit[]> {
   const fresh = topic.filter((h) => !seen.has(h.book.id));
 
   return [...exact, ...fresh].slice(0, TOTAL_LIMIT);
+}
+
+/**
+ * 路径意图的锚点书：「刚看完《活着》，接下来读什么」里的《活着》。
+ *
+ * 必须**完整书名相等**才算命中——「活着」二字在库里能撞出《活着多好呀》
+ * 《活着之上》《活着意味着什么》，那些是别的书，拿它们当锚点会排出一条
+ * 完全无关的路径。找不到就返回 null，由调用方如实说「库里没有这本」。
+ */
+export async function findAnchor(query: string): Promise<CandidateHit | null> {
+  const title = classifyIntent(query).anchorTitle;
+  if (title === undefined) return null;
+  const books = await loadCandidateBooks();
+  if (books === null) return null;
+  const target = flatTitle(title);
+  return searchCandidates(title, books, 4, { fuzzy: false })
+    .find((h) => flatTitle(h.book.title) === target) ?? null;
 }
