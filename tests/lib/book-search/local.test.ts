@@ -66,6 +66,22 @@ describe('searchLocalTopic', () => {
     expect(hits).toHaveLength(0);
   });
 
+  /**
+   * 静态演示站上的真实复现：池子里没有《三体》，于是走到读音兜底，
+   * `santi` 的前三个字母 `san` 同时命中《三个火枪手》《三生万物》《三观易碎》。
+   * 三本都是高分高评价，质量门槛一个都拦不住——用户搜一本具体的书，
+   * 得到三本毫不相干的书，还被告知「读音相近」。两个汉字的词基本都是完整书名，
+   * 这一档在这里只剩噪声。
+   */
+  it('两个汉字的查询不走读音兜底：「三体」不该撞出《三个火枪手》', async () => {
+    const pool = [
+      book({ id: 'p1', title: '三个火枪手', authors: ['大仲马'], q: 0.91, votes: 52000, tags: [] }),
+      book({ id: 'p2', title: '三生万物', authors: ['宁高宁'], q: 0.88, votes: 3000, tags: [] }),
+    ];
+    const hits = await searchLocalTopic('三体', pool);
+    expect(hits).toHaveLength(0);
+  });
+
   it('同名同作者只出现一次，其余记成「另有 N 个版本」', async () => {
     const dup = [book({ id: 'a' }), book({ id: 'b' })];
     const hits = await searchLocalTopic('毛泽东选集', dup);

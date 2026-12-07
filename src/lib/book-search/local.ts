@@ -24,56 +24,11 @@ import type { CandidateHit } from '@/engine/search.js';
 import { authorKey, normalize } from '@/engine/text-match.js';
 import { cleanQueryTerms, queryTerms } from './nl-parse.js';
 import { suffixBatches } from './suffix-rules.js';
+import { PINYIN_NOTE, pinyinFallback, pinyinQuality } from './pinyin-fallback.js';
 import { SYNONYMS, SYNONYM_WEIGHT, synonymKeys } from './synonyms.js';
-
-/** 读音通道最多给几条：这一档误报率高，多了就像在乱推 */
-const PINYIN_MAX = 3;
-
-/** 读音命中的说明文案：界面必须如实说明它是弱命中 */
-const PINYIN_NOTE = '读音相近，可能相关';
-
-/** 读音通道的质量门槛：评分高或评价人数多的书才配进「可能相关」 */
-const PINYIN_MIN_Q = 0.85;
-const PINYIN_MIN_VOTES = 1000;
-
-/** 拼音通道的公共前缀门槛：至少 3 个音节，且占查询拼音长度的六成 */
-const PINYIN_MIN_PREFIX = 3;
-const PINYIN_PREFIX_RATIO = 0.6;
 
 /** 人名后缀兜底的权重封顶：低于一切正经命中，高于读音近似（0.55） */
 const SUFFIX_WEIGHT_CAP = 0.8;
-
-/** pinyin-pro 有近 1MB，绝不能进首屏包：只在真要用兜底通道时才动态加载 */
-type PinyinFn = (text: string) => string;
-let pinyinPromise: Promise<PinyinFn> | null = null;
-let pinyinCache: { books: readonly CandidateBook[]; map: Map<string, string> } | null = null;
-
-async function loadPinyin(): Promise<PinyinFn> {
-  if (pinyinPromise === null) {
-    pinyinPromise = import('pinyin-pro').then((m) => {
-      const fn = m.pinyin as unknown as (t: string, o: Record<string, unknown>) => string[];
-      return (text: string): string => fn(text, { toneType: 'none', type: 'array' }).join('');
-    });
-  }
-  return pinyinPromise;
-}
-
-/** 书名 → 拼音，按书单缓存：6551 条实测 175ms，换一次搜索不该重算 */
-async function pinyinIndex(books: readonly CandidateBook[]): Promise<Map<string, string>> {
-  if (pinyinCache !== null && pinyinCache.books === books) return pinyinCache.map;
-  const toPinyin = await loadPinyin();
-  const map = new Map<string, string>();
-  for (const b of books) map.set(b.id, toPinyin(b.title));
-  pinyinCache = { books, map };
-  return map;
-}
-
-function commonPrefix(a: string, b: string): number {
-  const n = Math.min(a.length, b.length);
-  let i = 0;
-  while (i < n && a[i] === b[i]) i += 1;
-  return i;
-}
 
 /** 同名同作者视为同一本书的不同版本（沿用外围库的去重口径） */
 function editionKey(b: CandidateBook): string {
@@ -180,7 +135,7 @@ function collectHits(
 
 /** 后缀兜底命中的质量门槛：与读音通道同一口径，边角料不许借道进来 */
 function suffixQuality(b: CandidateBook): boolean {
-  return (b.q ?? 0) >= PINYIN_MIN_Q || (b.votes ?? 0) >= PINYIN_MIN_VOTES;
+  return pinyinQuality(b);
 }
 
 export async function searchLocalTopic(
@@ -228,33 +183,7 @@ export async function searchLocalTerms(
   // 前几档全空才动用读音兜底：这一档又慢又容易带噪声，
   // 有正经命中时它不该参与排序，更不该挤掉更好的结果。
   if (scored.length === 0) {
-    const basis = terms[terms.length - 1] ?? '';
-    const toPinyin = await loadPinyin();
-    const q = toPinyin(basis);
-    if (q.length >= PINYIN_MIN_PREFIX) {
-      const index = await pinyinIndex(books);
-      const fuzzyHits: { book: CandidateBook; channel: Channel }[] = [];
-      for (const b of books) {
-        const qScore = b.q ?? 0;
-        const votes = b.votes ?? 0;
-        if (qScore < PINYIN_MIN_Q && votes < PINYIN_MIN_VOTES) continue;
-        const p = index.get(b.id) ?? '';
-        const pre = commonPrefix(p, q);
-        if (pre < PINYIN_MIN_PREFIX) continue;
-        if (pre < q.length * PINYIN_PREFIX_RATIO) continue;
-        fuzzyHits.push({
-          book: b,
-          channel: {
-            field: 'title',
-            weight: 0.55,
-            snippet: b.title,
-            fuzzy: true,
-          },
-        });
-      }
-      fuzzyHits.sort((a, b) => (b.book.q ?? 0) - (a.book.q ?? 0));
-      scored.push(...fuzzyHits.slice(0, PINYIN_MAX));
-    }
+    scored = await pinyinFallback(books, terms[terms.length - 1] ?? '');
   }
 
   // 同名同作者合并版本：一本书占三张卡，看起来像搜出了三本
