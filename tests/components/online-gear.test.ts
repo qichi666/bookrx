@@ -165,7 +165,7 @@ describe('档位', () => {
     for (const c of calls) expect(c.url).not.toContain('sk-test-123');
   });
 
-  it('key 存在本地，刷新后仍是精准档（用户不用每次重填）', async () => {
+  it('key 存在本地，刷新后再搜仍是精准档（用户不用每次重填）', async () => {
     const calls: Call[] = [];
     stubAll(calls);
     const first = mountWith();
@@ -177,7 +177,14 @@ describe('档位', () => {
     await flushPromises();
 
     const second = mountWith();
-    await flushPromises();
+    // 档位随结果出现，刷新后要先搜一次才看得到——但档位本身必须还是精准
+    await search(second.w, '余华有什么书');
     expect(second.w.find('.gear-on').text()).toContain('精准');
+  });
+
+  it('还没搜过时不显示档位行：先摊「免费 / 精准 / key」是技术选型前置', async () => {
+    const { w } = mountWith();
+    await flushPromises();
+    expect(w.find('.gear-bar').exists()).toBe(false);
   });
 });

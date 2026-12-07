@@ -1,0 +1,172 @@
+/**
+ * 问卷四屏的样式（QuizView 专用）。
+ *
+ * 单独成文件是因为 QuizView 的模板 + 逻辑已经接近 300 行上限，
+ * 而这里的每一段（栅格 / 分隔线 / 网格 / 按钮宽度）都带着「为什么是这个值」的理由，
+ * 塞回 SFC 里会把逻辑淹掉。
+ */
+/*
+ * 720 是**全站的容器宽度**（书库 / 书架 / 统计 / 结果页都是它），
+ * header 的 752 = 720 + 两侧各 16 的 padding，所以这里左右 padding 归零、
+ * 交给 main 的 16 —— 内容左边界才会和导航的品牌落在同一条竖线上。
+ *
+ * 早先这里是 480，是手机单列的宽度：在 1684 的屏幕上只占 28%，
+ * 而导航占 45%，两套宽度互不对齐，整页看起来像漏斗。
+ */
+.quiz {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 32px 0 80px;
+}
+
+/* 「← 返回」不是主操作：不画边框、小字，但保留 44px 触控高度 */
+.quiz-exit {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.quiz-exit:hover {
+  color: var(--text-primary);
+}
+
+.quiz-step-label {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
+  margin: 0 0 4px;
+}
+
+.quiz-title {
+  font-size: 1.75rem;
+  margin: 0 0 8px;
+}
+
+.quiz-lead {
+  color: var(--text-secondary);
+  margin: 0 0 16px;
+  max-width: 34em;
+}
+
+/*
+ * 搜索与选类目是并列的两条路，不是上下两步。
+ * 一条细线把「搜出来的结果」和「从类目里选」隔开，
+ * 否则搜索结果展开后，类目会像是结果的附属。
+ */
+.quiz-split {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 28px 0 16px;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.quiz-split::before,
+.quiz-split::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-soft);
+}
+
+.quiz-body {
+  margin-bottom: 24px;
+}
+
+/* 第 3 屏：六组偏好两列排，窄屏退回单列 */
+.quiz-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+  align-items: start;
+}
+
+/*
+ * 两列里 chip 的横向内边距收 4px。
+ * 左列「具体怎么做就行 / 做法加为什么 / 底层原理」三个 chip 在 16px 下
+ * 要 359px，列宽只有 348 —— 差 11px 折行，「底层原理」就掉到第二行，
+ * 和右列对不齐。
+ */
+.quiz-grid :deep(.chip) {
+  padding: 8px 12px;
+}
+
+@media (max-width: 640px) {
+  .quiz-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* 单列时空间够，恢复原内边距 */
+  .quiz-grid :deep(.chip) {
+    padding: 8px 16px;
+  }
+}
+
+/* 回执：轻、无框。它不是提示也不是结论，所以不能用警告色或强调色 */
+.quiz-ceremony {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  margin: 0 0 16px;
+}
+
+.primary-ask {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.free-text {
+  width: 100%;
+  /* 720 的行宽写一段话太长，读起来会串行 */
+  max-width: 560px;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-control);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  resize: vertical;
+}
+
+.quiz-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 主操作要撑得住：90px 的按钮放在 720 的内容里，读起来像次要链接 */
+.quiz-next {
+  min-width: 200px;
+}
+
+.quiz-hint {
+  margin: 20px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.quiz-hint a {
+  color: var(--accent);
+}
+
+@media (max-width: 520px) {
+  .quiz {
+    padding: 20px 0 64px;
+  }
+
+  .quiz-next {
+    flex: 1;
+    min-width: 0;
+  }
+}

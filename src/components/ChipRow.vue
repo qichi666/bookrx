@@ -41,7 +41,13 @@ const emit = defineEmits<{ update: [value: string | null] }>();
 }
 
 .chip-prompt {
-  font-size: 1rem;
+  /*
+   * 15 而不是 16：第 3 屏最长的一条 prompt 是 22 个字
+   * （「这类内容里有涉及临终或丧亲的，要不要一起看？」），
+   * 16px 下要 352px，而两列布局的列宽是 348 —— 正好差 4px 折行，
+   * 右列的 chip 就会比左列低一行。
+   */
+  font-size: 0.9375rem;
   color: var(--text-secondary);
   padding: 0;
   margin-bottom: 8px;

@@ -31,6 +31,14 @@ const router = useRouter();
  * 用组件状态而非路由，保证 `#/` 的旧深链行为不变、可一键回滚。
  */
 const entered = ref(false);
+/**
+ * 从「不填问卷，直接搜」进来。
+ *
+ * 这条路上**不能出现步骤标签和类目**：用户刚刚明确拒绝了问卷，
+ * 再给他看「第 1 / 4 屏」和六个类目，等于把拒绝当没听见。
+ * direct 模式只留搜索框，搜完就地看结果。
+ */
+const direct = ref(false);
 const step = ref(1);
 const domain = ref<ProblemDomain | null>(null);
 const selected = ref<ProblemTagId[]>([]);
@@ -97,6 +105,21 @@ const ceremony = computed(() => {
   return '写一句就够。写不出也没关系，上面的选择已经够用了。';
 });
 
+function enterDiagnosis(): void {
+  direct.value = false;
+  entered.value = true;
+}
+
+function enterSearch(): void {
+  direct.value = true;
+  entered.value = true;
+}
+
+function exit(): void {
+  entered.value = false;
+  direct.value = false;
+}
+
 function next(): void {
   if (!canNext.value) return;
   if (step.value < 4) step.value += 1;
@@ -130,10 +153,7 @@ function submit(): void {
   <section class="quiz">
     <!-- 默认态：一个决策入口，不摊开任何选项 -->
     <template v-if="!entered">
-      <HomeWorkbench @start="entered = true" />
-      <button type="button" class="btn-ghost wb-direct" @click="entered = true">
-        不填问卷，直接搜书名 / 作者 / ISBN
-      </button>
+      <HomeWorkbench @start="enterDiagnosis" @search="enterSearch" />
       <p class="quiz-hint">
         拿到书不知道怎么读？<router-link to="/framework">先看这套读书框架</router-link>
       </p>
@@ -141,157 +161,82 @@ function submit(): void {
 
     <template v-else>
       <header class="quiz-head">
-        <p class="quiz-step-label">第 {{ step }} / 4 屏</p>
-        <h1 class="quiz-title">说说你现在的处境</h1>
+        <button type="button" class="quiz-exit" @click="exit">← 返回</button>
+        <p v-if="!direct" class="quiz-step-label">第 {{ step }} / 4 屏</p>
+        <h1 class="quiz-title">{{ direct ? '搜你想读的书' : '说说你现在的处境' }}</h1>
       </header>
 
-      <!-- 第 1 屏：搜索快路径 + 困境域 -->
-      <div v-if="step === 1" class="quiz-body">
+      <!-- 直接搜：只有搜索框，没有步骤标签、没有类目 -->
+      <div v-if="direct" class="quiz-body">
         <SearchPanel />
-        <p class="quiz-lead">或者从这几类里选——哪一类最接近你此刻的状态？</p>
+      </div>
+
+      <!-- 第 1 屏：搜索快路径 + 困境域 -->
+      <div v-else-if="step === 1" class="quiz-body">
+        <SearchPanel />
+        <p class="quiz-split"><span>或者，从这 6 类里选一个最接近的</span></p>
         <DomainList :model-value="domain" @select="chooseDomain" />
       </div>
 
-    <!-- 第 2 屏：标签多选 + 主诉追问 -->
-    <div v-else-if="step === 2 && domain" class="quiz-body">
-      <p class="quiz-lead">具体是哪种感觉？最多选 3 项。</p>
-      <TagPicker :options="tagOptions" :selected="selected" :max="3" @toggle="toggleTag" />
-      <div v-if="selected.length >= 2" class="primary-ask">
-        <ChipRow
-          prompt="哪个最急？"
-          :options="selected.map((t) => ({ value: t, label: tagLabel(t) }))"
-          :model-value="primary"
-          @update="(v) => (primary = (v as ProblemTagId) ?? null)"
-        />
+      <!-- 第 2 屏：标签多选 + 主诉追问 -->
+      <div v-else-if="step === 2 && domain" class="quiz-body">
+        <p class="quiz-lead">具体是哪种感觉？最多选 3 项。</p>
+        <TagPicker :options="tagOptions" :selected="selected" :max="3" @toggle="toggleTag" />
+        <div v-if="selected.length >= 2" class="primary-ask">
+          <ChipRow
+            prompt="哪个最急？"
+            :options="selected.map((t) => ({ value: t, label: tagLabel(t) }))"
+            :model-value="primary"
+            @update="(v) => (primary = (v as ProblemTagId) ?? null)"
+          />
+        </div>
       </div>
-    </div>
 
-    <!-- 第 3 屏：5 组 chip，全部可跳 -->
-    <div v-else-if="step === 3" class="quiz-body">
-      <p class="quiz-lead">几个读书偏好，不选就跳过。</p>
-      <ChipRow
-        v-for="g in STEP3_GROUPS"
-        :key="g.id"
-        :prompt="g.prompt"
-        :options="g.options"
-        :model-value="chips[g.id] ?? null"
-        @update="(v) => (chips[g.id] = v)"
-      />
-      <ChipRow
-        :prompt="INCLUDE_HEAVY_PROMPT"
-        :options="[
-          { value: 'no', label: '这次不放进来' },
-          { value: 'yes', label: '可以一起看' },
-        ]"
-        :model-value="includeHeavy === null ? null : includeHeavy ? 'yes' : 'no'"
-        @update="(v) => (includeHeavy = v === null ? null : v === 'yes')"
-      />
-    </div>
+      <!-- 第 3 屏：5 组 chip，全部可跳 -->
+      <div v-else-if="step === 3" class="quiz-body">
+        <p class="quiz-lead">几个读书偏好，不选就跳过。</p>
+        <div class="quiz-grid">
+          <ChipRow
+            v-for="g in STEP3_GROUPS"
+            :key="g.id"
+            :prompt="g.prompt"
+            :options="g.options"
+            :model-value="chips[g.id] ?? null"
+            @update="(v) => (chips[g.id] = v)"
+          />
+          <ChipRow
+            :prompt="INCLUDE_HEAVY_PROMPT"
+            :options="[
+              { value: 'no', label: '这次不放进来' },
+              { value: 'yes', label: '可以一起看' },
+            ]"
+            :model-value="includeHeavy === null ? null : includeHeavy ? 'yes' : 'no'"
+            @update="(v) => (includeHeavy = v === null ? null : v === 'yes')"
+          />
+        </div>
+      </div>
 
-    <!-- 第 4 屏：自由文本 -->
-    <div v-else class="quiz-body">
-      <p class="quiz-lead">用自己的话说说现在的处境（可跳过）。</p>
-      <textarea
-        v-model="freeText"
-        class="free-text"
-        rows="4"
-        placeholder="比如：每次开会轮到我说话，脑子就一片空白"
-      ></textarea>
-    </div>
+      <!-- 第 4 屏：自由文本 -->
+      <div v-else class="quiz-body">
+        <p class="quiz-lead">用自己的话说说现在的处境（可跳过）。</p>
+        <textarea
+          v-model="freeText"
+          class="free-text"
+          rows="5"
+          placeholder="比如：每次开会轮到我说话，脑子就一片空白"
+        ></textarea>
+      </div>
 
-    <p v-if="ceremony" class="quiz-ceremony">{{ ceremony }}</p>
+      <p v-if="ceremony" class="quiz-ceremony">{{ ceremony }}</p>
 
-    <footer class="quiz-nav">
-      <button v-if="step > 1" type="button" class="btn-ghost" @click="back">上一步</button>
-      <button type="button" class="btn-primary" :disabled="!canNext" @click="next">
-        {{ step === 4 ? '看推荐' : '下一步' }}
-      </button>
-    </footer>
-
-    <button type="button" class="btn-ghost quiz-back" @click="entered = false">返回首页</button>
-    <p class="quiz-hint">
-      拿到书不知道怎么读？<router-link to="/framework">先看这套读书框架</router-link>
-    </p>
+      <footer v-if="!direct" class="quiz-nav">
+        <button v-if="step > 1" type="button" class="btn-ghost quiz-prev" @click="back">上一步</button>
+        <button type="button" class="btn-primary quiz-next" :disabled="!canNext" @click="next">
+          {{ step === 4 ? '看推荐' : '下一步' }}
+        </button>
+      </footer>
     </template>
   </section>
 </template>
 
-<style scoped>
-.quiz {
-  max-width: 480px;
-  margin: 0 auto;
-  padding: 32px 16px;
-}
-
-.quiz-step-label {
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.01em;
-  margin: 0 0 4px;
-}
-
-.quiz-title {
-  font-size: 1.75rem;
-  margin: 0 0 8px;
-}
-
-.quiz-lead {
-  color: var(--text-secondary);
-  margin: 0 0 16px;
-}
-
-.quiz-body {
-  margin-bottom: 24px;
-}
-
-/* 回执：轻、无框。它不是提示也不是结论，所以不能用警告色或强调色 */
-.quiz-ceremony {
-  color: var(--text-muted);
-  font-size: 0.8125rem;
-  margin: 0 0 16px;
-}
-
-.primary-ask {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-soft);
-}
-
-.free-text {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 12px;
-  border-radius: 6px;
-  border: 1px solid var(--border-control);
-  background: var(--surface);
-  color: var(--text-primary);
-  font: inherit;
-  resize: vertical;
-}
-
-.quiz-nav {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.wb-direct,
-.quiz-back {
-  display: block;
-  margin: 8px auto 0;
-  font-size: 0.8125rem;
-}
-.quiz-back {
-  margin-top: 24px;
-}
-.quiz-hint {
-  margin: 18px 0 0;
-  text-align: center;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.quiz-hint a {
-  color: var(--accent);
-}
-</style>
+<style scoped src="../styles/quiz.css"></style>

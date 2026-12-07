@@ -62,7 +62,17 @@ function meta(b: OnlineBook): string {
 </script>
 
 <template>
-  <GearPicker :gear="gear" :has-key="hasKey" @gear-change="emit('gear-change', $event)" />
+  <!--
+    没搜过就不出现档位：用户还没走到「要不要花钱」这一步，
+    先把「快速 / 精准 / key」摊在入口页是技术选型前置，是噪音。
+    档位属于结果的一部分——搜过之后才和结果一起出现。
+  -->
+  <GearPicker
+    v-if="loading || state !== undefined"
+    :gear="gear"
+    :has-key="hasKey"
+    @gear-change="emit('gear-change', $event)"
+  />
 
   <p v-if="loading" class="online-note">正在到网上找书，可能要几秒…</p>
 

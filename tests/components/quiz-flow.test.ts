@@ -39,8 +39,18 @@ function findBtn(w: QuizWrapper, text: string) {
   return btn;
 }
 
+/**
+ * 类目卡片带一句例子，按钮文本是「情绪与自我 + 总是低落…」，整串不等于类目名。
+ * 按前缀找，而不是放宽 findBtn 的精确匹配——精确匹配是防止误点到别的按钮的护栏。
+ */
+function findDomain(w: QuizWrapper, label: string) {
+  const btn = w.findAll('button').find((b) => b.text().trim().startsWith(label));
+  if (!btn) throw new Error(`找不到类目「${label}」`);
+  return btn;
+}
+
 async function gotoStep2(w: QuizWrapper): Promise<void> {
-  await findBtn(w, '情绪与自我').trigger('click');
+  await findDomain(w, '情绪与自我').trigger('click');
   await findBtn(w, '下一步').trigger('click');
 }
 
@@ -56,11 +66,30 @@ describe('QuizView 四屏流', () => {
     expect(w.text()).toContain('开始诊断');
   });
 
-  it('首屏就有读书框架入口（用户反馈「找不到」的直接回归）', async () => {
-    const w = await mountQuiz();
+  it('首页就有读书框架入口（用户反馈「找不到」的直接回归）', async () => {
+    // 入口在**默认态**：进问卷后底部只留「← 返回」，两个次要出口不叠在一起
+    const router = makeTestRouter();
+    const w = mount(QuizView, { global: { plugins: [router] } });
+    await router.isReady();
+    await flushPromises();
     const links = w.findAll('a').map((a) => a.attributes('href'));
     expect(links).toContain('/framework');
     expect(w.text()).toContain('读书框架');
+  });
+
+  it('「直接搜」不显示步骤标签和类目（用户已明确拒绝问卷）', async () => {
+    const router = makeTestRouter();
+    const w = mount(QuizView, { global: { plugins: [router] } });
+    await router.isReady();
+    await flushPromises();
+    const direct = w.findAll('button').find((b) => b.text().includes('不填问卷'));
+    if (!direct) throw new Error('缺少「不填问卷，直接搜」入口');
+    await direct.trigger('click');
+    await flushPromises();
+    expect(w.text()).toContain('搜你想读的书');
+    expect(w.text()).not.toContain('第 1 / 4 屏');
+    expect(w.text()).not.toContain('情绪与自我');
+    expect(w.findAll('input').length).toBeGreaterThan(0);
   });
 
   it('第 1 屏未选域时下一步禁用', async () => {

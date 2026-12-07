@@ -11,15 +11,23 @@ import type { ProblemDomain, ProblemTagId, ThemeTagId } from '@/contracts/enums.
 export interface DomainOption {
   domain: ProblemDomain;
   label: string;
+  /**
+   * 一句具体的处境例子。
+   *
+   * 六个类目名都是抽象名词（「工作与意义」「人生转折」），用户要把
+   * 「我现在的感受」自己映射过去，认知成本高、边界还重叠。例子负责把
+   * 抽象名词拉回具体场景，**只出现在选择卡片上，不参与诊断**。
+   */
+  example: string;
 }
 
 export const DOMAIN_OPTIONS: readonly DomainOption[] = [
-  { domain: 'emotion', label: '情绪与自我' },
-  { domain: 'relationship', label: '关系' },
-  { domain: 'work', label: '工作与意义' },
-  { domain: 'habits', label: '习惯与行动' },
-  { domain: 'thinking', label: '认知与思考' },
-  { domain: 'transition', label: '人生转折' },
+  { domain: 'emotion', label: '情绪与自我', example: '总是低落、焦虑，停不下来' },
+  { domain: 'relationship', label: '关系', example: '说不出口，一开口就吵' },
+  { domain: 'work', label: '工作与意义', example: '耗竭、卡住、觉得没意义' },
+  { domain: 'habits', label: '习惯与行动', example: '拖着不做，坚持不下来' },
+  { domain: 'thinking', label: '认知与思考', example: '纠结、想不明白、判断总偏' },
+  { domain: 'transition', label: '人生转折', example: '不知往哪走，刚失去什么' },
 ];
 
 /** 第 2 屏：按域给困境标签选项。label 就是用户的原词。 */

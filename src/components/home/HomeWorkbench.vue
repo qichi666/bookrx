@@ -20,8 +20,12 @@ import { SEED_BOOKS } from '@/data/catalog.js';
 /**
  * 用事件而不是 `<a href="#quiz-start">`：本应用是 **hash 路由**，
  * 任何 `#xxx` 都会被当成路由地址，点了会跳到一个不存在的页面。
+ *
+ * `search` 是第二条出口：用户明确不填问卷时，不能把他塞回第一屏。
+ * 这个按钮和它的样式都留在这里，而不是散在 QuizView 里——
+ * 它属于工作台的「还有别的路」，不属于问卷。
  */
-const emit = defineEmits<{ start: [] }>();
+const emit = defineEmits<{ start: []; search: [] }>();
 
 const bookCount = computed(() => SEED_BOOKS.length);
 /** 去重后的困境标签数。从数据算，不写死——书库变了这个数自己会变 */
@@ -37,12 +41,17 @@ const tagCount = computed(() => {
     <p class="wb-eyebrow">按你现在卡住的地方找书</p>
     <h1 class="wb-title">先说你最近怎么了，<br />再给你一本读得下去的。</h1>
     <p class="wb-lead">
-      四屏问题，大约两分钟。答案只用来算推荐，存在你自己的浏览器里，没有账号也没有上传。
+      四屏问题，大约两分钟。<br />
+      答案只用来算推荐，存在你自己的浏览器里，没有账号也没有上传。
     </p>
 
     <div class="wb-cta">
       <button type="button" class="btn-primary wb-start" @click="emit('start')">开始诊断</button>
-      <router-link class="wb-second" to="/import">或者先导入一本你自己的书</router-link>
+      <p class="wb-alt">
+        <router-link class="wb-second" to="/import">导入一本你自己的书</router-link>
+        <span class="wb-dot" aria-hidden="true">·</span>
+        <button type="button" class="wb-direct" @click="emit('search')">不填问卷，直接搜</button>
+      </p>
     </div>
 
     <p class="wb-numbers">

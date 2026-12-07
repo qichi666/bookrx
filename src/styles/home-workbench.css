@@ -1,26 +1,46 @@
+/*
+ * 首页是**落地页**，不是列表页：内容只有「一句话 + 一个动作 + 一行数字」。
+ *
+ * 容器跟全站一样是 720（这样和导航的 752 = 720 + 两侧 padding 落在同一条轴上），
+ * 但内容收在 560 的中间列里、整体居中——
+ * 720 里左对齐会让右边空掉一大片，读起来像没写完；
+ * 而内容一旦限宽又左对齐，底部提示仍居中于 720，视觉重心会劈成两半。
+ */
 .workbench {
-  max-width: 480px;
+  max-width: 720px;
   margin: 0 auto 8px;
   padding: 20px 0 4px;
+  /*
+   * 内容只有半屏高，贴顶会让下半屏空出一大块、整页头重脚轻。
+   * 用 min-height 而不是 height：TodayPanel 展开或窄屏时内容变长，它自己会撑开。
+   */
+  min-height: calc(100vh - 120px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
 }
 
 .wb-eyebrow {
-  margin: 0 0 6px;
+  max-width: 560px;
+  margin: 0 auto 6px;
   font-size: 0.75rem;
   color: var(--text-muted);
   letter-spacing: 0.02em;
 }
 
 .wb-title {
+  max-width: 560px;
+  margin: 0 auto 10px;
   font-family: var(--font-book);
   font-size: 1.75rem;
-  line-height: 1.35;
-  margin: 0 0 10px;
+  line-height: 1.45;
   color: var(--text-primary);
 }
 
 .wb-lead {
-  margin: 0 0 20px;
+  max-width: 560px;
+  margin: 0 auto 20px;
   font-size: 0.875rem;
   line-height: 1.85;
   color: var(--text-secondary);
@@ -30,34 +50,78 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  align-items: flex-start;
+  align-items: center;
 }
 
+/* 不撑满：整行宽的按钮在桌面端读起来像横幅，不像「一个动作」 */
 .wb-start {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   text-decoration: none;
-  width: 100%;
+  min-width: 280px;
   box-sizing: border-box;
   font-size: 0.9375rem;
 }
 
-.wb-second {
+/*
+ * 两个次要入口并成一行文字链，而不是各占一行带边框的按钮：
+ * 三个同等重量的按钮堆在中间，主操作就不主了。
+ * 44px 触控高度保留——它俩仍然是可点元素。
+ */
+.wb-alt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 6px;
+  margin: 0;
   font-size: 0.8125rem;
-  color: var(--accent);
-  text-decoration: none;
+  color: var(--text-muted);
 }
 
-.wb-second:hover {
+.wb-dot {
+  color: var(--text-muted);
+}
+
+.wb-second,
+.wb-direct {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.wb-second {
+  color: var(--accent);
+}
+
+.wb-direct {
+  color: var(--text-secondary);
+}
+
+.wb-second:hover,
+.wb-direct:hover {
   text-decoration: underline;
+}
+
+.wb-direct:hover {
+  color: var(--text-primary);
 }
 
 .wb-numbers {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
-  margin: 18px 0 24px;
+  max-width: 560px;
+  margin: 18px auto 24px;
   padding: 10px 0;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
