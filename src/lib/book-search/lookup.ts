@@ -39,6 +39,19 @@ export interface OnlineOptions {
 
 export const OFFLINE_CIRCUIT_THRESHOLD = 3;
 
+/**
+ * 这次构建有没有后端。
+ *
+ * GitHub Pages 只发静态文件，`/api` 在那边是不存在的路径，打过去只会拿到
+ * 404。与其让每一次搜索都在结果上方报一句「检索这会儿不太顺」，不如在
+ * 构建期就把这条路关掉：静态站只做本地库，联网找书留给带 `server/` 的部署。
+ *
+ * 做成函数而不是模块级常量，是为了测试能在同一个进程里翻转它。
+ */
+export function onlineSearchEnabled(): boolean {
+  return import.meta.env.VITE_STATIC_ONLY !== '1';
+}
+
 let failStreak = 0;
 
 const CACHE_PREFIX = 'bookrx.online.v2:';

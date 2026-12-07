@@ -7,7 +7,7 @@
  */
 
 import { ref, type Ref } from 'vue';
-import { findBooksOnline, type OnlineOutcome } from './lookup.js';
+import { findBooksOnline, onlineSearchEnabled, type OnlineOutcome } from './lookup.js';
 import { loadGear, loadKey, saveGear, saveKey, type Gear } from '../online-settings.js';
 
 export interface OnlineSearchApi {
@@ -36,6 +36,8 @@ export function useOnlineSearch(): OnlineSearchApi {
   }
 
   async function run(query: string, isCurrent: () => boolean, localTitles: Set<string>): Promise<void> {
+    // 静态构建没有 `/api`：连请求都不发，界面上也就不会出现「检索失败」
+    if (!onlineSearchEnabled()) return;
     loading.value = true;
     try {
       const outcome = await findBooksOnline(query, { gear: gear.value, apiKey: apiKey.value });

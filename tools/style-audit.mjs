@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 风格与合规门禁（SPEC §12 第 6 组）：无 emoji、无硬编码色值（除 #fff/#000）、单文件 ≤300 行。
+ * 风格与合规门禁（SPEC §12 第 6 组）：无 emoji、无硬编码色值（除 #fff/#000）、单文件行数上限（src 300 / tools、server 400）。
  *
  * 色值为什么只放 #fff/#000：其余颜色一律走 token，硬编码一个色值就等于绕过设计系统，
  * 而那种绕过在 diff 里看不出来——它长得和改一处样式一模一样。
@@ -14,7 +14,10 @@ import { hasEmoji } from './emoji-scan.mjs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const TARGETS = ['src', 'tools'];
+// server/ 是运行时代码，和 tools/ 一样是线性脚本（一个文件一条职责：抓取 / 排序 /
+// 缓存 / 熔断 / 入口），所以同样按 400 这一档。以前它不在扫描范围内——README 里
+// 「server ≤400 行」这句话就没人守，emoji 与硬编码色值也能悄悄进。
+const TARGETS = ['src', 'tools', 'server'];
 const EXTS = ['.ts', '.vue', '.mjs', '.js'];
 
 function walk(dir, out = []) {
@@ -56,7 +59,7 @@ const ALLOWED_HEX = new Set(['#fff', '#000', '#ffffff', '#000000', '#FFFFFF', '#
  * 现存的 `copy-audit.mjs` 329 行 / `doc-audit.mjs` 303 行是这条规则落地之前就有的，
  * 按 400 这一档它们是合规的；**不是豁免，是档位不同**，两个数都打印出来。
  */
-const LINE_LIMIT = { src: 300, tools: 400 };
+const LINE_LIMIT = { src: 300, tools: 400, server: 400 };
 
 const errors = [];
 for (const f of files) {
@@ -70,7 +73,7 @@ for (const f of files) {
   const src = readFileSync(f, 'utf8');
   // 去掉结尾换行再数：否则 `split('\n')` 会多出一条空元素，比 wc -l 多 1
   const lines = src.replace(/\n$/, '').split('\n');
-  const bucket = rel.startsWith('src/') ? 'src' : 'tools';
+  const bucket = rel.startsWith('src/') ? 'src' : rel.startsWith('server/') ? 'server' : 'tools';
   const limit = LINE_LIMIT[bucket];
 
   if (lines.length > limit) {
@@ -98,5 +101,5 @@ if (errors.length) {
   process.exit(1);
 }
 console.log(
-  `\n[通过] ${files.length} 个文件：无 emoji、无硬编码色值；行数 src ≤${LINE_LIMIT.src} / tools ≤${LINE_LIMIT.tools}`,
+  `\n[通过] ${files.length} 个文件：无 emoji、无硬编码色值；行数 src ≤${LINE_LIMIT.src} / tools ≤${LINE_LIMIT.tools} / server ≤${LINE_LIMIT.server}`,
 );

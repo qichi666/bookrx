@@ -30,7 +30,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      # Pages 只有静态文件，没有 `/api`：关掉联网检索，别让每次搜索都报一次 404。
+      # 带 server 的部署不要设这个变量。
       - run: npm run build
+        env:
+          VITE_STATIC_ONLY: '1'
       - uses: actions/configure-pages@v5
         with:
           # 自动开通 Pages（source = GitHub Actions）。不开这个参数时
