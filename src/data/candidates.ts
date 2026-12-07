@@ -24,6 +24,19 @@ export interface CandidateBook {
   tags: string[];
   domains: string[];
   url: string;
+  /**
+   * 学科书目扩展字段（全部可选，老数据零改动即可通过校验）。
+   * 只用于书目层的学科检索与路径推断，**不参与核心库打分**。
+   */
+  isbn13?: string;
+  /** 中图法大类码，如 O（数理科学）、TP（自动化/计算机）、F（经济） */
+  clc?: string;
+  /** 中图法大类中文名，仅用于界面显示 */
+  clcLabel?: string;
+  /** 丛书 / 系列名：路径推断里 kind='next' 的强信号 */
+  series?: string;
+  /** 层级 1–5：1 入门，5 专题。AI 推断路径时用于阻止「跳级」 */
+  level?: number;
 }
 
 export interface CandidateIndex {

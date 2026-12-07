@@ -7,20 +7,29 @@ import resourcesJson from '../../catalog/crisis-resources.json';
  * 全局日期只说明"某天有人看过这份文件"，说明不了具体某个号码是从哪来的。
  * `tools/crisis-audit.mjs` 会在任一超过 90 天未核实时非零退出。
  */
-export interface CrisisResource {
-  name: string;
+
+/**
+ * "能拨出去的那一面"。
+ *
+ * 单独抽出来，是为了让**渲染号码的组件**（`CrisisContacts.vue`）不必知道
+ * 来源、核对日期、来源页这些审计字段：它只关心「显示什么、点一下拨给谁」。
+ * 于是 Agent 结果页手里那份精简过的通道（`CrisisChannel`）也能直接喂给它，
+ * 不必为了一处渲染再造一份完整数据。
+ *
+ * `tel` 与 `contact` 分开是因为两件事不一样：`contact` 是**给人读的**
+ * （「120 / 110」挤在一行里最省眼），`tel` 是**给拨号盘读的**（一个号码一个 href）。
+ * 早先只有 `contact`，于是整页号码是纯文本——在手机上要长按、复制、切到拨号盘粘贴，
+ * 而这一页恰恰是最不该多一步的地方。缺省时不渲染链接，退回纯文本：
+ * 数据没告诉我们怎么拨，就不要编一个 `tel:`。
+ */
+export interface Dialable {
+  /** 给人读的联系方式：没有可拨号码时原样显示 */
   contact: string;
-  /**
-   * 能直接拨出去的号码。
-   *
-   * 与 `contact` 分开是因为两件事不一样：`contact` 是**给人读的**（「120 / 110」
-   * 这样挤在一行里最省眼），`tel` 是**给拨号盘读的**（一个号码一个 href）。
-   * 早先只有 `contact`，于是整页号码是纯文本——在手机上要长按、复制、切到
-   * 拨号盘粘贴，而这一页恰恰是最不该多一步的地方。
-   *
-   * 缺省时不渲染链接，退回纯文本：数据没告诉我们怎么拨，就不要编一个 `tel:`。
-   */
   tel?: string | readonly string[];
+}
+
+export interface CrisisResource extends Dialable {
+  name: string;
   scope?: string;
   hours?: string;
   note?: string;
@@ -37,7 +46,7 @@ export interface CrisisResource {
  * 一条资源可拨打的号码列表（`tel:` 只接一个号码，所以「120 / 110」要拆开）。
  * 返回空数组表示「这份数据没给可拨号码」，调用方应退回纯文本。
  */
-export function telNumbers(r: CrisisResource): string[] {
+export function telNumbers(r: Dialable): string[] {
   if (r.tel === undefined) return [];
   const list: readonly string[] = typeof r.tel === 'string' ? [r.tel] : r.tel;
   return list.map((t) => t.trim()).filter((t) => t.length > 0);

@@ -102,6 +102,53 @@ describe('SearchPanel', () => {
     expect(w.text()).toContain('OpenLibrary');
   });
 
+  it('全 0 时在线检索兜底：fetch 桩返回失败 → 出在线错误说明，不跳转', async () => {
+    const { router, w } = mountWith();
+    await search(w, '关于zzzz的书');
+    expect(w.text()).toContain('网上检索');
+    expect(router.currentRoute.value.path).toBe('/');
+  });
+
+  it('纯闲聊找书：在线检索给引导语，不瞎搜', async () => {
+    const { router, w } = mountWith();
+    await search(w, '有没有什么好书读一下');
+    expect(w.text()).toContain('想看哪方面的书');
+    expect(router.currentRoute.value.path).toBe('/');
+  });
+
+  it('主题请求：俗称「毛概」本地接住，出《毛泽东选集》，且不去打扰网络', async () => {
+    const books = [
+      {
+        id: '1',
+        title: '毛泽东选集',
+        subtitle: '',
+        authors: ['毛泽东'],
+        publisher: '人民出版社',
+        year: 1967,
+        q: 0.96,
+        bucket: 'high',
+        votes: 40167,
+        tags: ['哲学'],
+        domains: [],
+        url: 'https://book.douban.com/subject/1/',
+      },
+    ];
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(String(url));
+      const body = String(url).endsWith('index.json')
+        ? { all_file: 'all.json', total: 1, by_domain: {}, generated_at: '2026-10-19', source_sha256: 'x' }
+        : books;
+      return { ok: true, json: async () => body };
+    });
+    const { router, w } = mountWith();
+    await search(w, '给我推荐一本毛概');
+    expect(w.text()).toContain('毛泽东选集');
+    expect(router.currentRoute.value.path).toBe('/');
+    // 本地已经答上来了，就不该再去打公网（国内常常连不上，还白等 8 秒）
+    expect(urls.some((u) => u.includes('openlibrary.org') || u.includes('googleapis.com'))).toBe(false);
+  });
+
   it('空输入：按钮置灰，回车提交也不清掉上一次的结果', async () => {
     const { w } = mountWith();
     await search(w, '非暴力');

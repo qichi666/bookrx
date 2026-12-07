@@ -14,12 +14,14 @@
  */
 import { computed, onMounted, ref } from 'vue';
 import GoalCard from '@/components/stats/GoalCard.vue';
+import ReviewPanel from '@/components/review/ReviewPanel.vue';
 import { listBooks, listProgress, listShelf } from '@/storage/db.js';
 import { listReceipts, listSessions } from '@/storage/activity.js';
 import type { Receipt } from '@/storage/activity.js';
 import { countShelfStatus } from '@/domain/shelf.js';
 import { bucketSessions, computeStreak, humanDuration, lastDays } from '@/domain/stats.js';
 import { localDayIso, todayIso, shortDay } from '@/lib/local-date.js';
+import { describeFailure } from '@/lib/errors.js';
 
 const loading = ref(true);
 const failed = ref('');
@@ -73,7 +75,7 @@ async function refresh(): Promise<void> {
     // 取两者较大值：老数据只有 progress 里的累计，新数据两条都有，不能相加（会翻倍）
     totalMs.value = Math.max(fromSessions, fromProgress);
   } catch (e) {
-    failed.value = e instanceof Error ? e.message : String(e);
+    failed.value = describeFailure(e);
   } finally {
     loading.value = false;
   }
@@ -120,6 +122,11 @@ onMounted(refresh);
         这些数字只存在这台设备上，不上传、不同步。换浏览器或清站点数据后归零。
       </p>
     </header>
+
+    <!-- 复盘入口放在头部正下方、**不受有无记录影响**：
+         挂在"有数据"分支里会让新用户永远看不到这个能力，
+         而"我还没读什么"本身也是复盘该给出的答案之一。 -->
+    <ReviewPanel />
 
     <!-- 目标卡片放在整条 v-if 链**之前**：链的首项是"加载中"，把目标夹进链里
          就得为"有目标但还没记录"再加一个分支。它自己判断该不该出现更直接，

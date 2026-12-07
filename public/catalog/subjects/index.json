@@ -1,0 +1,98 @@
+{
+  "generated_at": "2026-12-07",
+  "source_file": "catalog/raw/douban-subjects.jsonl",
+  "source_sha256": "538757ef3317c76232a0ab552532e4b2eeadd8a3210176e2777f3d11a1f1b8a7",
+  "source_lines": 1070,
+  "total": 1018,
+  "shard_total": 1032,
+  "by_clc": {
+    "D": {
+      "clc_label": "法律",
+      "file": "D.json",
+      "count": 60
+    },
+    "F": {
+      "clc_label": "经济",
+      "file": "F.json",
+      "count": 116
+    },
+    "G": {
+      "clc_label": "教育考试",
+      "file": "G.json",
+      "count": 53
+    },
+    "H": {
+      "clc_label": "语言",
+      "file": "H.json",
+      "count": 60
+    },
+    "O": {
+      "clc_label": "数学",
+      "file": "O.json",
+      "count": 288
+    },
+    "O4": {
+      "clc_label": "物理学",
+      "file": "O4.json",
+      "count": 60
+    },
+    "O6": {
+      "clc_label": "化学",
+      "file": "O6.json",
+      "count": 59
+    },
+    "R": {
+      "clc_label": "医学",
+      "file": "R.json",
+      "count": 60
+    },
+    "TP": {
+      "clc_label": "计算机科学",
+      "file": "TP.json",
+      "count": 276
+    }
+  },
+  "by_tag": {
+    "线性代数": 51,
+    "机器学习": 44,
+    "高等数学": 52,
+    "数学分析": 49,
+    "概率论": 43,
+    "考研": 53,
+    "数理统计": 48,
+    "算法": 51,
+    "离散数学": 54,
+    "Python": 41,
+    "编程": 60,
+    "数据结构": 48,
+    "计算机": 60,
+    "物理": 60,
+    "英语": 60,
+    "法律": 60,
+    "化学": 59,
+    "经济学": 60,
+    "会计": 57,
+    "医学": 60
+  },
+  "by_domain_group": {
+    "math": 288,
+    "cs": 276,
+    "exam": 53,
+    "physics": 60,
+    "language": 60,
+    "law": 60,
+    "chemistry": 59,
+    "economics": 116,
+    "medicine": 60
+  },
+  "dropped": {
+    "invalid": 0,
+    "bad_json": 0,
+    "tag_not_in_map": 0
+  },
+  "prior": {
+    "m": 50,
+    "c_mean": 0.855,
+    "min_votes": 10
+  }
+}

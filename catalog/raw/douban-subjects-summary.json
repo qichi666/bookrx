@@ -1,0 +1,230 @@
+{
+  "generated_at": "2026-12-07T02:45:39.476Z",
+  "source_file": "catalog/subject-tag-map.json",
+  "raw_file": "catalog/raw/douban-subjects.jsonl",
+  "pages_per_tag": 3,
+  "page_size": 20,
+  "min_gap_ms": 500,
+  "tags": [
+    {
+      "tag": "高等数学",
+      "clc": "O",
+      "clc_label": "数学",
+      "domain_group": "math",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 53,
+      "added": 52,
+      "status": "ok"
+    },
+    {
+      "tag": "线性代数",
+      "clc": "O",
+      "clc_label": "数学",
+      "domain_group": "math",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 53,
+      "added": 38,
+      "status": "ok"
+    },
+    {
+      "tag": "概率论",
+      "clc": "O",
+      "clc_label": "数学",
+      "domain_group": "math",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 43,
+      "added": 43,
+      "status": "ok"
+    },
+    {
+      "tag": "数理统计",
+      "clc": "O",
+      "clc_label": "数学",
+      "domain_group": "math",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 51,
+      "added": 48,
+      "status": "ok"
+    },
+    {
+      "tag": "离散数学",
+      "clc": "O",
+      "clc_label": "数学",
+      "domain_group": "math",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 55,
+      "added": 54,
+      "status": "ok"
+    },
+    {
+      "tag": "数学分析",
+      "clc": "O",
+      "clc_label": "数学",
+      "domain_group": "math",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 50,
+      "added": 49,
+      "status": "ok"
+    },
+    {
+      "tag": "Python",
+      "clc": "TP",
+      "clc_label": "计算机科学",
+      "domain_group": "cs",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 41,
+      "added": 41,
+      "status": "ok"
+    },
+    {
+      "tag": "编程",
+      "clc": "TP",
+      "clc_label": "计算机科学",
+      "domain_group": "cs",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 60,
+      "added": 60,
+      "status": "ok"
+    },
+    {
+      "tag": "算法",
+      "clc": "TP",
+      "clc_label": "计算机科学",
+      "domain_group": "cs",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 52,
+      "added": 51,
+      "status": "ok"
+    },
+    {
+      "tag": "数据结构",
+      "clc": "TP",
+      "clc_label": "计算机科学",
+      "domain_group": "cs",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 52,
+      "added": 48,
+      "status": "ok"
+    },
+    {
+      "tag": "计算机",
+      "clc": "TP",
+      "clc_label": "计算机科学",
+      "domain_group": "cs",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 60,
+      "added": 60,
+      "status": "ok"
+    },
+    {
+      "tag": "机器学习",
+      "clc": "TP",
+      "clc_label": "计算机科学",
+      "domain_group": "cs",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 44,
+      "added": 44,
+      "status": "ok"
+    },
+    {
+      "tag": "英语",
+      "clc": "H",
+      "clc_label": "语言",
+      "domain_group": "language",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 60,
+      "added": 60,
+      "status": "ok"
+    },
+    {
+      "tag": "考研",
+      "clc": "G",
+      "clc_label": "教育考试",
+      "domain_group": "exam",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 53,
+      "added": 53,
+      "status": "ok"
+    },
+    {
+      "tag": "物理",
+      "clc": "O4",
+      "clc_label": "物理学",
+      "domain_group": "physics",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 60,
+      "added": 60,
+      "status": "ok"
+    },
+    {
+      "tag": "化学",
+      "clc": "O6",
+      "clc_label": "化学",
+      "domain_group": "chemistry",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 59,
+      "added": 59,
+      "status": "ok"
+    },
+    {
+      "tag": "经济学",
+      "clc": "F",
+      "clc_label": "经济",
+      "domain_group": "economics",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 60,
+      "added": 60,
+      "status": "ok"
+    },
+    {
+      "tag": "会计",
+      "clc": "F",
+      "clc_label": "经济",
+      "domain_group": "economics",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 60,
+      "added": 57,
+      "status": "ok"
+    },
+    {
+      "tag": "法律",
+      "clc": "D",
+      "clc_label": "法律",
+      "domain_group": "law",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 60,
+      "added": 60,
+      "status": "ok"
+    },
+    {
+      "tag": "医学",
+      "clc": "R",
+      "clc_label": "医学",
+      "domain_group": "medicine",
+      "pages_ok": 3,
+      "pages_empty": 0,
+      "parsed": 60,
+      "added": 60,
+      "status": "ok"
+    }
+  ]
+}

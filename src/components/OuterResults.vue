@@ -17,6 +17,7 @@ const FIELD_TEXT: Record<CandidateHit['field'], string> = {
   title: '书名',
   subtitle: '副标题',
   author: '作者',
+  tags: '主题',
 };
 
 /**
@@ -27,7 +28,7 @@ const FIELD_TEXT: Record<CandidateHit['field'], string> = {
  * 让人自己判断这条要不要点。命中片段不参与任何推荐语义，只是证据。
  */
 function why(hit: CandidateHit): string {
-  if (hit.fuzzy === true) return '书名差一个字';
+  if (hit.fuzzy === true) return hit.fuzzyNote ?? '书名差一个字';
   return hit.snippet ? `${FIELD_TEXT[hit.field]}：${hit.snippet}` : `${FIELD_TEXT[hit.field]}命中`;
 }
 </script>
@@ -37,7 +38,7 @@ function why(hit: CandidateHit): string {
 
   <template v-if="hits.length > 0">
     <h3 class="cand-title">外围书库里还有 {{ hits.length }} 本</h3>
-    <p class="cand-note">这些书进了书库但没有人工标注，只保证书名 / 副标题 / 作者对得上，点开去豆瓣看。</p>
+    <p class="cand-note">这些书进了书库但没有人工标注，只保证对得上（书名、作者或主题），点开去豆瓣看。</p>
     <article v-for="c in hits" :key="c.book.id" class="cand-item">
       <div class="cand-head">
         <h4 class="cand-name">{{ c.book.title }}</h4>

@@ -25,13 +25,12 @@ import TagPicker from '@/components/TagPicker.vue';
 
 const router = useRouter();
 
-/** 工作台的「开始诊断」把视线带到问卷本身：不新增步骤，只是滚过去 */
-const picker = ref<HTMLElement | null>(null);
-
-function scrollToPicker(): void {
-  picker.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
+/**
+ * 首页只留一个决策入口：用户先表态（开始诊断 / 直接搜），再展开后续选项。
+ * 默认态 = 工作台一屏；entered=true 才进问卷第一屏（搜索框 + 6 域）。
+ * 用组件状态而非路由，保证 `#/` 的旧深链行为不变、可一键回滚。
+ */
+const entered = ref(false);
 const step = ref(1);
 const domain = ref<ProblemDomain | null>(null);
 const selected = ref<ProblemTagId[]>([]);
@@ -129,20 +128,29 @@ function submit(): void {
 
 <template>
   <section class="quiz">
-    <header class="quiz-head">
-      <p class="quiz-step-label">第 {{ step }} / 4 屏</p>
-      <h1 class="quiz-title">说说你现在的处境</h1>
-    </header>
+    <!-- 默认态：一个决策入口，不摊开任何选项 -->
+    <template v-if="!entered">
+      <HomeWorkbench @start="entered = true" />
+      <button type="button" class="btn-ghost wb-direct" @click="entered = true">
+        不填问卷，直接搜书名 / 作者 / ISBN
+      </button>
+      <p class="quiz-hint">
+        拿到书不知道怎么读？<router-link to="/framework">先看这套读书框架</router-link>
+      </p>
+    </template>
 
-    <!-- 第 1 屏：搜索快路径 + 困境域 -->
-    <div v-if="step === 1" class="quiz-body">
-      <HomeWorkbench @start="scrollToPicker" />
-      <div ref="picker" class="quiz-picker">
+    <template v-else>
+      <header class="quiz-head">
+        <p class="quiz-step-label">第 {{ step }} / 4 屏</p>
+        <h1 class="quiz-title">说说你现在的处境</h1>
+      </header>
+
+      <!-- 第 1 屏：搜索快路径 + 困境域 -->
+      <div v-if="step === 1" class="quiz-body">
         <SearchPanel />
         <p class="quiz-lead">或者从这几类里选——哪一类最接近你此刻的状态？</p>
         <DomainList :model-value="domain" @select="chooseDomain" />
       </div>
-    </div>
 
     <!-- 第 2 屏：标签多选 + 主诉追问 -->
     <div v-else-if="step === 2 && domain" class="quiz-body">
@@ -200,9 +208,11 @@ function submit(): void {
       </button>
     </footer>
 
+    <button type="button" class="btn-ghost quiz-back" @click="entered = false">返回首页</button>
     <p class="quiz-hint">
       拿到书不知道怎么读？<router-link to="/framework">先看这套读书框架</router-link>
     </p>
+    </template>
   </section>
 </template>
 
@@ -265,6 +275,15 @@ function submit(): void {
   gap: 8px;
 }
 
+.wb-direct,
+.quiz-back {
+  display: block;
+  margin: 8px auto 0;
+  font-size: 0.8125rem;
+}
+.quiz-back {
+  margin-top: 24px;
+}
 .quiz-hint {
   margin: 18px 0 0;
   text-align: center;

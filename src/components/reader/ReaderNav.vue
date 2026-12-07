@@ -38,7 +38,8 @@ const emit = defineEmits<{ prev: []; next: [] }>();
 }
 
 .foot-btn {
-  min-height: 40px;
+  /* 44px：触控下限。翻页是这一页最高频的动作，不能按"看着还行"给尺寸 */
+  min-height: 44px;
   padding: 4px 14px;
   border: 1px solid var(--border-control);
   border-radius: 6px;

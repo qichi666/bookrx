@@ -16,6 +16,7 @@ import NotesTransfer from '@/components/shelf/NotesTransfer.vue';
 import { buildShelf, emptyGroups, SHELF_ORDER, shelfStats, type ShelfGroups } from '@/domain/shelf.js';
 import { buildWishlist, type WishItem } from '@/domain/wishlist.js';
 import { humanSize } from '@/lib/file-io.js';
+import { describeFailure } from '@/lib/errors.js';
 import { SEED_BOOKS } from '@/data/catalog.js';
 import { deleteShelf, listBooks, listProgress, listShelf, putShelf, quota } from '@/storage/db.js';
 import { installSample, SAMPLE_BOOKS } from '@/data/samples.js';
@@ -71,7 +72,7 @@ async function refresh(): Promise<void> {
   } catch (e) {
     // 打不开本机数据库（隐私模式最常见）：说清楚，不要显示成一个空书架
     // ——"书都没了"和"数据库打不开"是两种完全不同的坏消息。
-    failed.value = e instanceof Error ? e.message : String(e);
+    failed.value = describeFailure(e);
   } finally {
     loading.value = false;
   }

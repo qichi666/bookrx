@@ -30,7 +30,8 @@ import { selectionSpan } from '@/lib/selection.js';
 
 const route = useRoute();
 const router = useRouter();
-const bookId = computed(() => String(route.params.id ?? ''));
+/** 一次性取定：卸载时路由已变，`computed` 会读成空串（说明见 Agent 改造说明 §7.5） */
+const bookId = ref(String(route.params.id ?? ''));
 const { prefs } = useReaderPrefs();
 const session = useReaderSession(bookId);
 const { book, chapters, marks, loading, notFound } = session;
@@ -230,9 +231,9 @@ const themeClass = computed(() => `theme-${prefs.value.theme}`);
 <template>
   <div class="reader" :class="themeClass" :style="{ fontSize: `${prefs.fontSize}px`, lineHeight: String(prefs.lineHeight) }">
     <ReaderBar
-      :title="book?.title ?? '打开中'"
+      :title="notFound ? '找不到这本书' : (book?.title ?? '打开中')"
       :chapter-label="chapter?.title ?? ''"
-      :busy="loading"
+      :busy="loading && !notFound"
       @back="router.push('/library')"
       @toc="panel = panel === 'toc' ? 'none' : 'toc'"
       @marks="panel = panel === 'marks' ? 'none' : 'marks'"
@@ -276,7 +277,8 @@ const themeClass = computed(() => `theme-${prefs.value.theme}`);
     <ReaderMarkTip v-if="pending" :quote="pending.quote" @apply="createMark" @dismiss="dismissTip" />
     <p v-else-if="tip" class="tip-line">{{ tip }}</p>
 
-    <ReaderNav
+    <!-- 打不开的书不摆翻页器：第 1/1 页 + 两个禁用按钮只会让人以为书是空的 -->
+    <ReaderNav v-if="!notFound"
       :page-no="pageIndex + 1"
       :page-count="pages.length"
       :percent="percent"

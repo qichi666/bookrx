@@ -10,10 +10,14 @@
         Content-Security-Policy: frame-ancestors 'none'
       GitHub Pages 不支持自定义响应头，所以当前部署形态下这项防护是**缺失**的，
       不是"已配置"。要补就得换支持 _headers 的托管（Cloudflare Pages / Netlify）或加反代。
+
+      connect-src / img-src 里的两个外站域名是首页在线找书的白名单
+      （Open Library 的检索与封面图床、Google Books 的检索与封面），
+      只放了检索功能实际需要的域，不放大阔。
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://covers.openlibrary.org https://books.google.com; font-src 'self' data:; connect-src 'self' https://openlibrary.org https://www.googleapis.com; object-src 'none'; base-uri 'self'"
     />
     <title>BookRx</title>
     <!-- 站点图标：不写这个的话浏览器会去请求 /favicon.ico，控制台里就是一条 404。 -->

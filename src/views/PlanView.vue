@@ -13,36 +13,24 @@
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { SEED_BOOKS } from '@/data/catalog.js';
+import { describeFailure } from '@/lib/errors.js';
 import { listBooks, listProgress, listShelf } from '@/storage/db.js';
 import { buildWishlist, totalHours, type WishItem } from '@/domain/wishlist.js';
 import { planWeeks, FALLBACK_HOURS } from '@/domain/plan.js';
-
-const HOURS_KEY = 'bookrx.plan.weeklyHours';
+import { DEFAULT_WEEKLY_HOURS, readWeeklyHours, writeWeeklyHours } from '@/storage/plan-prefs.js';
 
 const loading = ref(true);
 const failed = ref('');
 const items = ref<WishItem[]>([]);
 const localTitles = ref(new Map<string, string>());
-const weekly = ref(6);
+const weekly = ref(DEFAULT_WEEKLY_HOURS);
 /** book_id → 实际累计时长（毫秒）。用来对照预估，**不改排期** */
 const actualMs = ref(new Map<string, number>());
 
-function readWeekly(): number {
-  try {
-    const raw = localStorage.getItem(HOURS_KEY);
-    const n = raw === null ? NaN : Number(raw);
-    return Number.isFinite(n) && n > 0 && n <= 60 ? n : 6;
-  } catch {
-    return 6;
-  }
-}
-
+// 读写都走 `storage/plan-prefs.ts`：Agent 的排期工具读的是同一个 key，
+// 各写一份就会分裂成"计划页 6 小时、复盘面板按 8 小时排"。
 watch(weekly, (v) => {
-  try {
-    localStorage.setItem(HOURS_KEY, String(v));
-  } catch {
-    /* 存不下只在本次生效 */
-  }
+  writeWeeklyHours(v);
 });
 
 async function refresh(): Promise<void> {
@@ -62,7 +50,7 @@ async function refresh(): Promise<void> {
     localTitles.value = t;
     items.value = buildWishlist(shelf, SEED_BOOKS, local);
   } catch (e) {
-    failed.value = e instanceof Error ? e.message : String(e);
+    failed.value = describeFailure(e);
   } finally {
     loading.value = false;
   }
@@ -103,7 +91,7 @@ function titleOf(it: WishItem): string {
 }
 
 onMounted(async () => {
-  weekly.value = readWeekly();
+  weekly.value = readWeeklyHours();
   await refresh();
 });
 </script>

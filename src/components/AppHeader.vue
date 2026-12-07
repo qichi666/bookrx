@@ -10,9 +10,8 @@
  * 而 `/books`（书库）、`/stats`（统计）全在二级，`/booklist`（导入书单）更不在导航里，
  * 于是一个 13 页的产品在导航层面只有 3 个页面存在。导航要当产品地图用。
  *
- * 为什么不塞 6 个：375px 下 6 个链接必然挤成两行或溢出，等于没扩。
- * 5 个 + 首页的功能卡已经能表达全部面积。
- *
+ * 2026-12-06 回到 5 个：独立的「阅读教练」页已删除——找书与说困境统一走主页
+ * 搜索框，导航只留目的地，不再放第二种对话入口。
  * 主题开关（N1）因此**不进导航条**：它是个设置，不是一处目的地，
  * 塞进那 5 个里会让导航从"地图"退化成"杂物抽屉"。放在左侧，与返回按钮同级。
  *
@@ -91,9 +90,19 @@ function goBack(): void {
   flex-wrap: wrap;
   align-items: center;
   gap: 0 12px;
-  max-width: 720px;
+  /*
+   * 752 = 720 + 两侧各 16 的 padding，配 `box-sizing: border-box`。
+   * 页面主体（`main`, padding 16）里的视图容器是 `max-width: 720px; margin: 0 auto`，
+   * 所以头部的**内容**要落在 720 上、而不是头部盒子落在 720 上——
+   * 早先写 `max-width: 720; padding: 4px 0`，375px 下导航贴到屏幕边（x=0），
+   * 而下面的标题在 x=16，视觉上整页往左倾了一格。
+   * `border-box` 不能省：默认 content-box 时 padding 会加到 752 之外，
+   * 宽屏下内容又从 752 起算，比正文宽 32px（实测 1280px 时左边界差 16px）。
+   */
+  box-sizing: border-box;
+  max-width: 752px;
   margin: 0 auto 8px;
-  padding: 4px 0;
+  padding: 4px 16px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -141,7 +150,9 @@ function goBack(): void {
   color: var(--text-primary);
   font-weight: 600;
   text-decoration: none;
-}.header-nav {
+}
+
+.header-nav {
   display: flex;
   align-items: center;
   gap: 16px;

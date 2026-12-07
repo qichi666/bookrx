@@ -128,7 +128,8 @@ function pick<T>(fn: (v: T) => void, v: T): void {
 }
 
 .bar-btn {
-  min-height: 36px;
+  /* 44px：触控下限。36px 时拇指在页脚上方够不到，实测要瞄一下才点得中 */
+  min-height: 44px;
   padding: 4px 8px;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -165,8 +166,8 @@ function pick<T>(fn: (v: T) => void, v: T): void {
 }
 
 .pill {
-  min-height: 32px;
-  min-width: 40px;
+  min-height: 44px;
+  min-width: 44px;
   padding: 2px 10px;
   border: 1px solid var(--border-control);
   border-radius: 6px;

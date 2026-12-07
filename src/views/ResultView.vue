@@ -184,10 +184,10 @@ function onTune(key: string, value: string | null): void {
         <button type="button" class="btn-primary" @click="restart">重新说说我的处境</button>
       </div>
 
-      <!-- 推荐结果：三组 -->
+      <!-- 推荐结果：三组。先给结论（书），再给调整手段（调参条）——
+           2026-12-06 重排：调参条原来压在推荐前面，用户还没看到书就被要求做三次选择；
+           参照 Whichbook / StoryGraph 的"先给结果、再给旋钮"，调成推荐在前。 -->
       <template v-else-if="!crisis">
-        <TuneBar :answers="effectiveAnswers" @tune="onTune" />
-
         <section v-for="g in grouped" :key="g.tier" v-show="g.items.length > 0" class="tier-group">
           <h2 class="group-title">{{ g.title }}</h2>
           <BookCard v-for="it in g.items" :key="it.book.book_id" :item="it" />
@@ -197,6 +197,7 @@ function onTune(key: string, value: string | null): void {
           符合你条件的书只有 {{ itemCount }} 本，下面几本不在库里，但方向是对的。
         </p>
 
+        <TuneBar :answers="effectiveAnswers" @tune="onTune" />
       </template>
 
       <!-- 全库推荐池：同域轮转，标「未标注」，与核心库分开 -->
@@ -223,12 +224,11 @@ function onTune(key: string, value: string | null): void {
         :result="result"
       />
 
+      <!-- 2026-12-06 收敛：底部只留这一页特有的动作。
+           逛书库 / 笔记 / 读书框架 / 关于与顶部导航逐字重复，
+           同一个入口在一屏出现两次，导航就不再承担"地图"的职责。 -->
       <footer class="result-footer">
         <button type="button" class="btn-ghost" @click="restart">重新填问卷</button>
-        <a href="#/books">逛书库</a>
-        <a href="#/notes">我的笔记</a>
-        <a href="#/framework">怎么读这本书</a>
-        <a href="#/about">关于 BookRx 与你的数据</a>
       </footer>
     </template>
   </section>
@@ -278,14 +278,7 @@ function onTune(key: string, value: string | null): void {
 
 .result-footer {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   margin-top: 32px;
-}
-
-.result-footer a {
-  color: var(--accent);
-  font-size: 0.8125rem;
-  text-decoration: none;
 }
 </style>

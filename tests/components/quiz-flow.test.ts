@@ -23,6 +23,11 @@ async function mountQuiz() {
   const w = mount(QuizView, { global: { plugins: [router] } });
   await router.isReady();
   await flushPromises();
+  // 首页默认态只有一个决策入口；问卷用例必须先表态进来
+  const start = w.findAll('button').find((b) => b.text().trim() === '开始诊断');
+  if (start === undefined) throw new Error('默认态缺少「开始诊断」入口');
+  await start.trigger('click');
+  await flushPromises();
   return w;
 }
 
@@ -40,6 +45,17 @@ async function gotoStep2(w: QuizWrapper): Promise<void> {
 }
 
 describe('QuizView 四屏流', () => {
+  it('默认态只给决策入口：不摊开 6 域、不显示搜索框', async () => {
+    const router = makeTestRouter();
+    const w = mount(QuizView, { global: { plugins: [router] } });
+    await router.isReady();
+    await flushPromises();
+    expect(w.text()).not.toContain('情绪与自我');
+    expect(w.findAll('input').length).toBe(0); // 搜索框未展开
+    expect(w.text()).not.toContain('第 1 / 4 屏');
+    expect(w.text()).toContain('开始诊断');
+  });
+
   it('首屏就有读书框架入口（用户反馈「找不到」的直接回归）', async () => {
     const w = await mountQuiz();
     const links = w.findAll('a').map((a) => a.attributes('href'));

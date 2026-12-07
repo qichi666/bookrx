@@ -22,6 +22,8 @@ export interface BookHit {
   field: 'title' | 'pinyin' | 'author' | 'keyword';
   /** 命中来自「差一个字」兜底而非严格子串；界面必须如实说明，不能冒充精确命中 */
   fuzzy?: boolean;
+  /** 模糊命中的具体原因（读音相近等）。不写就默认按「差一个字」解释 */
+  fuzzyNote?: string;
 }
 
 const FIELD_PRIORITY: Record<BookHit['field'], number> = {
@@ -153,13 +155,17 @@ export function searchQuestion(query: string): Diagnosis | null {
 
 export interface CandidateHit {
   book: CandidateBook;
-  field: 'title' | 'subtitle' | 'author';
+  /** 命中的字段。`tags` 由本地主题检索（lib/book-search/local.ts）产生：
+   *  用户的输入常常是主题而不是书名（「毛概」），字面匹配不到书名与作者。 */
+  field: 'title' | 'subtitle' | 'author' | 'tags';
   /** 命中处的原文片段：副标题命中时界面要把它显出来，否则用户看不出这本书为什么出现 */
   snippet: string;
   /** 同书名同作者的其他版本数（合并后才知道「一本书占了 3 条」） */
   editions: number;
   /** 书名「差一个字」兜底命中：与核心库同一口径，界面必须如实说明 */
   fuzzy?: boolean;
+  /** 模糊命中的具体原因（读音相近等）。不写就默认按「差一个字」解释 */
+  fuzzyNote?: string;
 }
 
 const BUCKET_RANK: Record<CandidateBook['bucket'], number> = {

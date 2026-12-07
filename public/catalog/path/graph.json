@@ -1,0 +1,319 @@
+{
+  "generated_at": "2026-12-07T07:12:33.501Z",
+  "model": "glm-5.3-flash",
+  "embedding_model": "embedding-3",
+  "edges": [
+    {
+      "from": "1002815",
+      "to": "1016287",
+      "kind": "same-level",
+      "rationale": "两书为同一作者同名著作的不同出版社版本，内容相同，属同级的替代版本。",
+      "confidence": 0.9,
+      "source": "ai"
+    },
+    {
+      "from": "10607365",
+      "to": "21325184",
+      "kind": "same-level",
+      "rationale": "两本都是用 Python 讲解数据结构与算法的同级教材，内容范围与深度相当，可互相替代，无先后依赖。",
+      "confidence": 0.85,
+      "source": "ai"
+    },
+    {
+      "from": "1081005",
+      "to": "1886305",
+      "kind": "same-level",
+      "rationale": "两书均为数据结构与算法方向的经典教材，主题和深度相当，可互相替代。",
+      "confidence": 0.85,
+      "source": "ai"
+    },
+    {
+      "from": "1231190",
+      "to": "1310239",
+      "kind": "same-level",
+      "rationale": "两本均为离散数学经典教材，讲解同一主题且深度相近，互为同层次的替代选择",
+      "confidence": 0.85,
+      "source": "ai"
+    },
+    {
+      "from": "1231835",
+      "to": "26745780",
+      "kind": "same-level",
+      "rationale": "两本都是数据结构与算法分析的同级教材，内容覆盖相近，可互换阅读。",
+      "confidence": 0.85,
+      "source": "ai"
+    },
+    {
+      "from": "1231835",
+      "to": "26829334",
+      "kind": "same-level",
+      "rationale": "两本同为数据结构与算法分析教材，覆盖内容与层次相近，可相互替代。",
+      "confidence": 0.85,
+      "source": "ai"
+    },
+    {
+      "from": "1909336",
+      "to": "2162035",
+      "kind": "same-level",
+      "rationale": "两本均为数据结构经典教材，处于同一层次，任选其一即可，彼此不是先修关系。",
+      "confidence": 0.85,
+      "source": "ai"
+    },
+    {
+      "from": "1081005",
+      "to": "1231835",
+      "kind": "same-level",
+      "rationale": "两书均为数据结构经典教材，覆盖表、树、图与算法分析等相同主题且深度相当，可互相替代。",
+      "confidence": 0.8,
+      "source": "ai"
+    },
+    {
+      "from": "1081005",
+      "to": "26745780",
+      "kind": "same-level",
+      "rationale": "萨尼与韦斯两书同为数据结构标准教材，内容范围和难度处于同一层次，互为可替换的平行读物。",
+      "confidence": 0.8,
+      "source": "ai"
+    },
+    {
+      "from": "1081005",
+      "to": "26829334",
+      "kind": "same-level",
+      "rationale": "两书均为数据结构教材，讲述的核心主题与难度相近，属同一层次、互不依赖的平行教材。",
+      "confidence": 0.8,
+      "source": "ai"
+    },
+    {
+      "from": "1088790",
+      "to": "2197093",
+      "kind": "prereq",
+      "rationale": "同济《高等数学》下册教材是其配套《习题全解指南》下册的先修前提。",
+      "confidence": 0.8,
+      "source": "ai"
+    },
+    {
+      "from": "1169844",
+      "to": "19952400",
+      "kind": "next",
+      "rationale": "同为塞奇威克系列，第4版是内容更全面更新的后续版本",
+      "confidence": 0.8,
+      "source": "ai"
+    },
+    {
+      "from": "1230394",
+      "to": "1620641",
+      "kind": "same-level",
+      "rationale": "两本都是离散数学教材，内容覆盖和深度相当，处于同一层次，可互相替换",
+      "confidence": 0.8,
+      "source": "ai"
+    },
+    {
+      "from": "1231190",
+      "to": "1245789",
+      "kind": "same-level",
+      "rationale": "两本都是离散数学入门教材，覆盖范围与难度基本一致，属同一水平、可互换阅读",
+      "confidence": 0.8,
+      "source": "ai"
+    },
+    {
+      "from": "1445082",
+      "to": "1667164",
+      "kind": "same-level",
+      "rationale": "两本同为离散数学教材，主题与深度相当，处于同一层次，可相互替代",
+      "confidence": 0.8,
+      "source": "ai"
+    },
+    {
+      "from": "1909336",
+      "to": "26829334",
+      "kind": "same-level",
+      "rationale": "两书同讲数据结构与算法分析，覆盖范围与深度相当，是同一层次上可互相替代的教材。",
+      "confidence": 0.8,
+      "source": "ai"
+    },
+    {
+      "from": "10789789",
+      "to": "26792521",
+      "kind": "same-level",
+      "rationale": "两书同属Prata的Primer Plus系列，分别以C++和C为对象，是平行的同级入门书，互不构成先修。",
+      "confidence": 0.75,
+      "source": "ai"
+    },
+    {
+      "from": "1101779",
+      "to": "1909336",
+      "kind": "next",
+      "rationale": "严蔚敏为国内经典入门，读后学Weiss可深化算法分析",
+      "confidence": 0.75,
+      "source": "ai"
+    },
+    {
+      "from": "1007305",
+      "to": "1008145",
+      "kind": "same-level",
+      "rationale": "两书均为探讨人生的经典小说且难度相当，属同级可替代的阅读选择。",
+      "confidence": 0.7,
+      "source": "ai"
+    },
+    {
+      "from": "1508048",
+      "to": "2261577",
+      "kind": "prereq",
+      "rationale": "袁荫棠教材为概率统计基础入门，是学习陈家鼎《概率与统计》的先修基础。",
+      "confidence": 0.7,
+      "source": "ai"
+    },
+    {
+      "from": "1004821",
+      "to": "1008189",
+      "kind": "next",
+      "rationale": "读过《理想国》后借助《西方哲学史（上卷）》梳理古希腊哲学脉络是合理的进阶。",
+      "confidence": 0.65,
+      "source": "ai"
+    },
+    {
+      "from": "1116435",
+      "to": "1219005",
+      "kind": "next",
+      "rationale": "科尔曼教材内容基础，读后衔接尹宝林版教材深入学习。",
+      "confidence": 0.65,
+      "source": "ai"
+    },
+    {
+      "from": "1116435",
+      "to": "1231190",
+      "kind": "next",
+      "rationale": "科尔曼教材内容偏基础，读后衔接耿素云版可加深对离散数学的理解。",
+      "confidence": 0.65,
+      "source": "ai"
+    },
+    {
+      "from": "1245789",
+      "to": "1398014",
+      "kind": "next",
+      "rationale": "左孝凌版为基础经典，之后读屈婉玲清华版内容更系统深入。",
+      "confidence": 0.65,
+      "source": "ai"
+    },
+    {
+      "from": "1508048",
+      "to": "19962478",
+      "kind": "next",
+      "rationale": "先读袁荫棠教材掌握概率统计基本理论，再用茆诗松配套的习题与解答做练习，进一步巩固和深化",
+      "confidence": 0.65,
+      "source": "ai"
+    },
+    {
+      "from": "1000049",
+      "to": "1013208",
+      "kind": "same-level",
+      "rationale": "两本皆为实用技能自助书，分别讲时间管理与阅读方法，属同层次并行主题。",
+      "confidence": 0.6,
+      "source": "ai"
+    },
+    {
+      "from": "1001737",
+      "to": "1005930",
+      "kind": "next",
+      "rationale": "先理解决策失败的逻辑，再学习科学决策的方法，构成从认识问题到掌握方法的进阶。",
+      "confidence": 0.6,
+      "source": "ai"
+    },
+    {
+      "from": "10018718",
+      "to": "10146399",
+      "kind": "same-level",
+      "rationale": "两本均为心理咨询领域教材，互不构成先修或进阶，属同层次并行参考读物。",
+      "confidence": 0.6,
+      "source": "ai"
+    },
+    {
+      "from": "1008189",
+      "to": "1012307",
+      "kind": "next",
+      "rationale": "先读罗素哲学史建立哲学史基础，再进入福柯《规训与惩罚》这一更专门的进阶文本。",
+      "confidence": 0.6,
+      "source": "ai"
+    },
+    {
+      "from": "1081005",
+      "to": "1909336",
+      "kind": "next",
+      "rationale": "在沙尼教材基础上进一步学习维斯更系统的算法分析方法",
+      "confidence": 0.6,
+      "source": "ai"
+    },
+    {
+      "from": "1230394",
+      "to": "1310239",
+      "kind": "next",
+      "rationale": "读完北大版教程后再读左孝凌版可从另一视角补充进阶。",
+      "confidence": 0.6,
+      "source": "ai"
+    },
+    {
+      "from": "1231835",
+      "to": "1237002",
+      "kind": "next",
+      "rationale": "学完沙弗C++版后进阶阅读维斯C语言版对比学习",
+      "confidence": 0.6,
+      "source": "ai"
+    },
+    {
+      "from": "1237002",
+      "to": "1438677",
+      "kind": "next",
+      "rationale": "掌握基础数据结构后再研读沃斯经典以深化算法与结构的联系",
+      "confidence": 0.6,
+      "source": "ai"
+    },
+    {
+      "from": "1885170",
+      "to": "19952400",
+      "kind": "next",
+      "rationale": "先读算法导论夯实理论，再以塞奇威克的算法作为进阶实践补充",
+      "confidence": 0.6,
+      "source": "ai"
+    },
+    {
+      "from": "1886305",
+      "to": "1909336",
+      "kind": "next",
+      "rationale": "读完德罗兹德克教材后可进阶学习维斯的算法分析经典",
+      "confidence": 0.6,
+      "source": "ai"
+    },
+    {
+      "from": "1909336",
+      "to": "26674051",
+      "kind": "next",
+      "rationale": "读完维斯分析教材后可进阶学习乔兹德克的C++实现",
+      "confidence": 0.6,
+      "source": "ai"
+    },
+    {
+      "from": "20432061",
+      "to": "26766116",
+      "kind": "next",
+      "rationale": "读完算法导论第3版后可进阶研读塞奇威克第4版英文原版",
+      "confidence": 0.6,
+      "source": "ai"
+    },
+    {
+      "from": "2162035",
+      "to": "26955385",
+      "kind": "next",
+      "rationale": "读完殷人昆版后可作为下一本教材加深数据结构理解",
+      "confidence": 0.6,
+      "source": "ai"
+    },
+    {
+      "from": "2188895",
+      "to": "2254832",
+      "kind": "next",
+      "rationale": "读完别林斯里《概率与测度》后研读Ash《概率与测度论》可深化测度论概率。",
+      "confidence": 0.6,
+      "source": "ai"
+    }
+  ]
+}
