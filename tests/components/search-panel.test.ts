@@ -6,6 +6,7 @@ import { saveDiagnosis } from '@/engine/session.js';
 import { searchQuestion } from '@/engine/search.js';
 import { readCounters, recordResult } from '@/engine/telemetry.js';
 import { resetCandidateCacheForTests } from '@/data/candidates.js';
+import { resetOnlineSearchForTests } from '@/lib/book-search/lookup.js';
 import { vi } from 'vitest';
 import SearchPanel from '@/components/SearchPanel.vue';
 
@@ -37,6 +38,7 @@ describe('SearchPanel', () => {
   // 这里只需清掉模块级缓存，避免上一个用例的 stub 数据泄漏到下一个。
   beforeEach(() => {
     resetCandidateCacheForTests();
+    resetOnlineSearchForTests(); // 熔断是模块级状态，不隔离会串到下一个用例
   });
 
   it('书命中：就地展示书卡，不跳转', async () => {
@@ -105,7 +107,8 @@ describe('SearchPanel', () => {
   it('全 0 时在线检索兜底：fetch 桩返回失败 → 出在线错误说明，不跳转', async () => {
     const { router, w } = mountWith();
     await search(w, '关于zzzz的书');
-    expect(w.text()).toContain('网上检索');
+    // 网关不可用时的文案：服务端熔断说「在线检索」，网络层失败说「联网检索」
+    expect(w.text()).toMatch(/网上检索|联网检索|在线检索/);
     expect(router.currentRoute.value.path).toBe('/');
   });
 

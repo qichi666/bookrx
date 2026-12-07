@@ -39,6 +39,15 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  /**
+   * 开发期把 /api 代理到本地网关（`node server/index.mjs`）。
+   * 生产环境由同一个 Node 进程同时提供静态文件与 /api，不需要这段。
+   */
+  server: {
+    proxy: {
+      '/api': 'http://127.0.0.1:8787',
+    },
+  },
   build: {
     target: 'es2020',
     rollupOptions: {

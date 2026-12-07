@@ -14,10 +14,12 @@ import { loadCandidateIndex } from '@/data/candidates.js';
 import { SEED_BOOKS } from '@/data/catalog.js';
 import { saveDiagnosis } from '@/engine/session.js';
 import { searchBooks, searchQuestion, type BookHit, type CandidateHit } from '@/engine/search.js';
-import { findBooksOnline, type OnlineOutcome } from '@/lib/book-search/lookup.js';
-import { outsideSearchTerm } from '@/lib/book-search/nl-parse.js';
+import { bookDouban, bookWeread } from '@/lib/book-search/links.js';
+import { useOnlineSearch } from '@/lib/book-search/use-online.js';
+import type { Gear } from '@/lib/online-settings.js';
 import { searchPool } from '@/lib/book-search/pool-search.js';
 import { useSubjectSearch } from '@/lib/book-search/subject-flow.js';
+import NoResult from '@/components/NoResult.vue';
 import OuterResults from '@/components/OuterResults.vue';
 import OnlineResults from '@/components/OnlineResults.vue';
 import SubjectResults from '@/components/SubjectResults.vue';
@@ -32,8 +34,6 @@ const searched = ref(false);
 const lastQuery = ref('');
 const hasOuter = ref(false);
 const outerLoading = ref(false);
-const online = ref<OnlineOutcome | null>(null);
-const onlineLoading = ref(false);
 const noResult = computed(
   () =>
     searched.value &&
@@ -42,6 +42,7 @@ const noResult = computed(
     questionDiagnosis.value === null &&
     !outerLoading.value &&
     !onlineLoading.value &&
+    (online.value?.books.length ?? 0) === 0 &&
     !subject.value.loading &&
     subject.value.hits.length === 0 &&
     // 路径区有内容（「你现在这本」/同作者）就不算空，否则同页自相矛盾
@@ -50,20 +51,6 @@ const noResult = computed(
 /** 有一本以上是「差一个字」兜底命中的——必须在标题上方说清楚，不能让它冒充精确命中 */
 const hasFuzzy = computed(() => bookHits.value.some((h) => h.fuzzy));
 
-/** 外链只带抽出来的词，整句搜出去必然 0 结果（等于把失败转嫁给用户） */
-const outsideTerm = computed(() => outsideSearchTerm(lastQuery.value));
-const doubanHref = computed(() => `https://www.douban.com/search?cat=1001&q=${encodeURIComponent(outsideTerm.value)}`);
-const wereadHref = computed(() => `https://weread.qq.com/web/search/books?keyword=${encodeURIComponent(outsideTerm.value)}`);
-const openlibraryHref = computed(() => `https://openlibrary.org/search?q=${encodeURIComponent(outsideTerm.value)}`);
-
-function bookWeread(title: string): string {
-  return `https://weread.qq.com/web/search/books?keyword=${encodeURIComponent(title)}`;
-}
-
-function bookDouban(title: string): string {
-  return `https://search.douban.com/book/subject_search?search_text=${encodeURIComponent(title)}`;
-}
-
 onMounted(async () => {
   hasOuter.value = (await loadCandidateIndex()) !== null;
 });
@@ -71,6 +58,30 @@ onMounted(async () => {
 /** 提交序号：旧请求返回更慢时一律丢弃，不许盖掉后一次的结果 */
 let searchSeq = 0;
 const { subject, run: runSubject, clear: clearSubject } = useSubjectSearch();
+const {
+  online,
+  loading: onlineLoading,
+  gear,
+  apiKey,
+  run: runOnline,
+  reset: resetOnline,
+  setGear,
+} = useOnlineSearch();
+
+/** 本地已有的书名：在线结果里不再重复列一遍 */
+function localTitleSet(): Set<string> {
+  const flat = (t: string): string => t.replace(/\s+/g, '').toLowerCase();
+  return new Set([...bookHits.value, ...candidateHits.value].map((h) => flat(h.book.title)));
+}
+
+/** 切档位要重搜：免费与精准的排序结果不同，不能拿旧结果冒充 */
+function onGearChange(payload: { gear: Gear; key?: string }): void {
+  setGear(payload.gear, payload.key);
+  if (lastQuery.value.length === 0) return;
+  const seq = (searchSeq += 1);
+  resetOnline();
+  void runOnline(lastQuery.value, () => seq === searchSeq, localTitleSet());
+}
 
 async function outerSearch(q: string, seq: number): Promise<void> {
   candidateHits.value = [];
@@ -97,37 +108,21 @@ async function submit(): Promise<void> {
   searched.value = true;
   bookHits.value = searchBooks(q, SEED_BOOKS);
   questionDiagnosis.value = searchQuestion(q);
-  online.value = null;
-  onlineLoading.value = false;
+  resetOnline();
   clearSubject();
   void runSubject(q, seq, () => searchSeq);
   await outerSearch(q, seq);
   if (seq !== searchSeq) return; // 已被后一次提交取代，不许按旧结果跳转
   const p = subject.value.intent?.primary;
   if (p === 'subject' || p === 'path') return; // 学科就地展示，不打网络、不跳问卷
-  const localMiss = bookHits.value.length === 0 && candidateHits.value.length === 0;
-  if (!localMiss) return;
-  if (questionDiagnosis.value !== null) goQuestion();
-  else await onlineSearch(q, seq);
+  // 困境词有问卷出口，先让用户把处境说清楚；否则直接联网找书
+  if (questionDiagnosis.value !== null) {
+    goQuestion();
+    return;
+  }
+  await runOnline(q, () => seq === searchSeq, localTitleSet());
 }
 
-async function onlineSearch(q: string, seq: number): Promise<void> {
-  onlineLoading.value = true;
-  try {
-    const outcome = await findBooksOnline(q);
-    if (seq !== searchSeq) return; // 旧结果一律丢弃，与本地检索同一纪律
-    // 挖掉本地两层已有的书名：库里有的不必再当「网上找到的」看一遍
-    const flat = (t: string): string => t.replace(/\s+/g, '').toLowerCase();
-    const localTitles = new Set([...bookHits.value, ...candidateHits.value].map((h) => flat(h.book.title)));
-    const books = outcome.books.filter((b) => !localTitles.has(flat(b.title)));
-    online.value =
-      outcome.state === 'books' && books.length === 0
-        ? { ...outcome, state: 'empty', books: [] }
-        : { ...outcome, books };
-  } finally {
-    if (seq === searchSeq) onlineLoading.value = false;
-  }
-}
 
 function goQuestion(): void {
   if (!questionDiagnosis.value) return;
@@ -174,18 +169,18 @@ function goQuestion(): void {
     <PathResults :steps="subject.pathSteps" :has-path="subject.pathSteps.length > 0" :reason="subject.pathNote" />
     <p v-if="subject.pathNote" class="search-hint">{{ subject.pathNote }}</p>
 
-    <OnlineResults :state="online?.state" :books="online?.books ?? []" :message="online?.message" :loading="onlineLoading" />
+    <OnlineResults
+      :state="online?.state"
+      :books="online?.books ?? []"
+      :message="online?.message"
+      :loading="onlineLoading"
+      :gear="gear"
+      :has-key="apiKey.length > 0"
+      :rerank="online?.rerank ?? null"
+      @gear-change="onGearChange"
+    />
 
-    <div v-if="noResult" class="search-empty">
-      <p class="empty-lead">库里没找到和「{{ outsideTerm }}」相关的书。</p>
-      <p class="empty-links">
-        去外面找找：
-        <a :href="doubanHref" target="_blank" rel="noopener noreferrer">豆瓣</a> ·
-        <a :href="wereadHref" target="_blank" rel="noopener noreferrer">微信读书</a> ·
-        <a :href="openlibraryHref" target="_blank" rel="noopener noreferrer">OpenLibrary</a>
-      </p>
-      <p class="empty-quiz">或者回答下面 4 个小问题，我们对你的处境来推荐。</p>
-    </div>
+    <NoResult v-if="noResult" :query="lastQuery" />
   </section>
 </template>
 
@@ -265,30 +260,6 @@ function goQuestion(): void {
 
 .hit-links a:hover {
   text-decoration: underline;
-}
-
-.search-empty {
-  background: var(--surface);
-  border: 1px dashed var(--border);
-  border-radius: 10px;
-  padding: 16px;
-  margin-top: 12px;
-}
-
-.empty-lead {
-  margin: 0 0 8px;
-}
-
-.empty-links,
-.empty-quiz {
-  color: var(--text-secondary);
-  font-size: 0.8125rem;
-  margin: 0 0 6px;
-}
-
-.empty-links a {
-  color: var(--accent);
-  text-decoration: none;
 }
 
 .btn-primary,

@@ -2,25 +2,40 @@
 /**
  * 在线检索结果区（网上找到的书，单独立段）。
  *
- * 与核心库 / 外围库都分开：这些书来自公网书目 API，没有 34 字段标注、
+ * 与核心库 / 外围库都分开：这些书来自公网书目，没有 34 字段标注、
  * 也没有外围池的质量档，**只保证「网上真有这本书」**——所以：
  * 一、明说「未入库」；二、不给任何契合度措辞；三、每本挂源站链接。
- * LLM 转述是后续增强：转述可以写得像聊天，但书的清单必须来自真实检索。
+ *
+ * 档位是用户自己选的，不是我们偷偷降级：
+ * - 快速（免费）：纯检索 + 规则排序，每条都写出排序依据
+ * - 精准（用自己的 key）：模型重排，花的是用户自己的钱
+ * 所以这里必须把「钱是谁的」说清楚，且 key 只存本地。
  */
 import { computed } from 'vue';
 import type { OnlineBook, OnlineSource } from '@/lib/book-search/types.js';
 import type { OnlineState } from '@/lib/book-search/lookup.js';
+import type { Gear } from '@/lib/online-settings.js';
+import GearPicker from '@/components/GearPicker.vue';
 
-const props = defineProps<{
-  state?: OnlineState;
-  books: OnlineBook[];
-  message?: string;
-  loading: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    state?: OnlineState;
+    books: OnlineBook[];
+    message?: string;
+    loading: boolean;
+    gear?: Gear;
+    hasKey?: boolean;
+    rerank?: string | null;
+  }>(),
+  { gear: 'free', hasKey: false, rerank: null },
+);
+
+const emit = defineEmits<{ (e: 'gear-change', payload: { gear: Gear; key?: string }): void }>();
 
 const SOURCE_NAME: Record<OnlineSource, string> = {
   openlibrary: 'Open Library',
   googlebooks: 'Google Books',
+  douban: '豆瓣',
 };
 
 const lead = computed(() => {
@@ -37,11 +52,18 @@ function meta(b: OnlineBook): string {
   const parts: string[] = [];
   if (b.publisher !== undefined) parts.push(b.publisher);
   if (b.published_year !== undefined) parts.push(String(b.published_year));
+  if (b.rating !== undefined) {
+    const people = b.rating_count !== undefined ? ` / ${b.rating_count} 人` : '';
+    parts.push(`豆瓣 ${b.rating}${people}`);
+  }
   return parts.join(' · ');
 }
+
 </script>
 
 <template>
+  <GearPicker :gear="gear" :has-key="hasKey" @gear-change="emit('gear-change', $event)" />
+
   <p v-if="loading" class="online-note">正在到网上找书，可能要几秒…</p>
 
   <template v-else-if="state !== undefined">
@@ -55,6 +77,7 @@ function meta(b: OnlineBook): string {
     <template v-else-if="state === 'books' && books.length > 0">
       <h3 class="online-title">网上找到的书</h3>
       <p class="online-note">{{ lead }}</p>
+      <p v-if="rerank" class="online-note">{{ rerank }}</p>
       <article v-for="b in books" :key="b.book_id" class="online-item">
         <img
           v-if="b.cover_url"
@@ -69,6 +92,7 @@ function meta(b: OnlineBook): string {
             <span v-if="b.authors.length > 0" class="online-author">{{ b.authors.join(' / ') }}</span>
           </div>
           <p v-if="meta(b)" class="online-meta">{{ meta(b) }}<span class="online-tag">未入库</span></p>
+          <p v-if="b.why && b.why.length > 0" class="online-why">为什么是它：{{ b.why.join('；') }}</p>
           <p v-if="b.intro" class="online-intro">{{ truncate(b.intro) }}</p>
           <a class="online-link" :href="b.source_url" target="_blank" rel="noopener noreferrer">
             来源：{{ SOURCE_NAME[b.source] }}
@@ -133,6 +157,12 @@ function meta(b: OnlineBook): string {
 }
 
 .online-meta {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  margin: 6px 0 0;
+}
+
+.online-why {
   color: var(--text-secondary);
   font-size: 0.8125rem;
   margin: 6px 0 0;

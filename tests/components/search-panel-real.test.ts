@@ -39,6 +39,10 @@ describe('搜索框接住主题请求（真实书单）', () => {
     const urls: string[] = [];
     vi.stubGlobal('fetch', async (url: string) => {
       urls.push(String(url));
+      // 本站网关：这个用例只关心本地命中，在线那层给「确实没有」
+      if (String(url).includes('/api/book/search')) {
+        return { ok: true, json: async () => ({ items: [], meta: { state: 'empty' } }) };
+      }
       const body = String(url).endsWith('index.json')
         ? { all_file: 'all.json', total: REAL_BOOKS.length, by_domain: {}, generated_at: '2026-10-19', source_sha256: 'x' }
         : REAL_BOOKS;
@@ -62,6 +66,10 @@ describe('搜索框接住主题请求（真实书单）', () => {
     const urls: string[] = [];
     vi.stubGlobal('fetch', async (url: string) => {
       urls.push(String(url));
+      // 本站网关：这个用例只关心本地命中，在线那层给「确实没有」
+      if (String(url).includes('/api/book/search')) {
+        return { ok: true, json: async () => ({ items: [], meta: { state: 'empty' } }) };
+      }
       const body = String(url).endsWith('index.json')
         ? { all_file: 'all.json', total: REAL_BOOKS.length, by_domain: {}, generated_at: '2026-10-19', source_sha256: 'x' }
         : REAL_BOOKS;

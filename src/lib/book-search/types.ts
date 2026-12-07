@@ -23,7 +23,7 @@ export interface BookQuery {
   limit?: number;
 }
 
-export type OnlineSource = 'openlibrary' | 'googlebooks';
+export type OnlineSource = 'openlibrary' | 'googlebooks' | 'douban';
 
 /** 一条从公网书目 API 归一化后的书。字段差异锁在各自的适配器里。 */
 export interface OnlineBook {
@@ -44,6 +44,11 @@ export interface OnlineBook {
   subjects?: string[];
   /** 相关度得分（merge 阶段统一计算；越大越靠前） */
   score: number;
+  /** 排序依据：来自服务端规则或模型，界面上如实展示，不做「契合度」包装 */
+  why?: string[];
+  /** 豆瓣评分与评价人数（只在 douban 源有） */
+  rating?: number;
+  rating_count?: number;
 }
 
 /** 单个数据源的检索结果。网络失败不是异常，是 ok:false —— 调用方按状态机处理。 */

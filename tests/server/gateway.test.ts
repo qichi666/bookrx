@@ -1,0 +1,134 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { DoubanBook } from '../../server/providers/douban.d.mts';
+import { createBreaker } from '../../server/lib/breaker.mjs';
+import { createCache } from '../../server/lib/cache.mjs';
+import { cacheKeyOf, createGateway } from '../../server/gateway.mjs';
+
+function book(over: Partial<DoubanBook> & { title: string }): DoubanBook {
+  return {
+    source: 'douban',
+    sourceId: over.sourceId ?? '1',
+    title: over.title,
+    authors: over.authors ?? [],
+    publisher: over.publisher ?? '某出版社',
+    year: over.year ?? 2020,
+    rating: over.rating ?? null,
+    ratingCount: over.ratingCount ?? null,
+    url: over.url ?? 'https://book.douban.com/subject/1/',
+    abstract: over.abstract ?? '',
+  };
+}
+
+const SANTI = book({
+  sourceId: '3066477',
+  title: '三体Ⅱ : 黑暗森林',
+  authors: ['刘慈欣'],
+  rating: 9.3,
+  ratingCount: 320089,
+});
+const GUNS = book({ sourceId: '1000', title: '三个火枪手', authors: ['大仲马'], rating: 8.4, ratingCount: 20000 });
+
+function gatewayWith(provider: (q: string) => Promise<DoubanBook[]>, extra = {}) {
+  return createGateway({
+    provider,
+    cache: createCache({ ttlMs: 60_000 }),
+    breaker: createBreaker({ threshold: 3, cooldownMs: 60_000 }),
+    ...extra,
+  });
+}
+
+describe('网关：取数、排序、缓存', () => {
+  it('正常返回：状态 books，结果按相关度排', async () => {
+    const gw = gatewayWith(async () => [GUNS, SANTI]);
+    const res = await gw({ q: '三体' });
+    expect(res.meta.state).toBe('books');
+    expect(res.items[0]?.sourceId).toBe('3066477');
+    expect(res.items[0]?.why.length).toBeGreaterThan(0);
+  });
+
+  it('同一句话只打一次上游，第二次命中缓存', async () => {
+    const provider = vi.fn(async () => [SANTI]);
+    const gw = gatewayWith(provider);
+    await gw({ q: '三体' });
+    const second = await gw({ q: '三体' });
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect(second.meta.cached).toBe(true);
+  });
+
+  it('空结果也缓存：废话不反复烧上游配额', async () => {
+    const provider = vi.fn(async () => []);
+    const gw = gatewayWith(provider);
+    expect((await gw({ q: 'asdfghjkl' })).meta.state).toBe('empty');
+    expect((await gw({ q: 'asdfghjkl' })).meta.state).toBe('empty');
+    expect(provider).toHaveBeenCalledTimes(1);
+  });
+
+  it('上游失败返回 error 状态而不是抛异常，并触发熔断', async () => {
+    let calls = 0;
+    const gw = gatewayWith(async () => {
+      calls += 1;
+      throw new Error('boom');
+    });
+    for (let i = 0; i < 3; i += 1) {
+      const res = await gw({ q: `第${i}句` });
+      expect(res.meta.state).toBe('error');
+    }
+    const blocked = await gw({ q: '第四句' });
+    expect(blocked.meta.state).toBe('off');
+    expect(calls).toBe(3); // 熔断后不再打上游
+  });
+
+  it('空查询与超长查询直接拒绝，不打上游', async () => {
+    const provider = vi.fn(async () => [SANTI]);
+    const gw = gatewayWith(provider);
+    expect((await gw({ q: '  ' })).meta.state).toBe('invalid');
+    expect((await gw({ q: 'x'.repeat(200) })).meta.state).toBe('invalid');
+    expect(provider).not.toHaveBeenCalled();
+  });
+});
+
+describe('网关：精准档与降级', () => {
+  it('没填 key 时退回规则排序，并如实说明，不冒充精准结果', async () => {
+    const gw = gatewayWith(async () => [SANTI, GUNS]);
+    const res = await gw({ q: '三体', gear: 'precise' });
+    expect(res.meta.state).toBe('books');
+    expect(res.meta.rerank).toContain('没填 key');
+    expect(res.items[0]?.sourceId).toBe('3066477');
+  });
+
+  it('模型重排成功时，理由来自模型，并标记 pickedBy', async () => {
+    const rerank = vi.fn(async () => ({
+      picks: [{ book: GUNS, why: '用户想找三体，但这本同样是大仲马的冒险小说' }],
+      model: 'fake-model',
+    }));
+    const gw = gatewayWith(async () => [SANTI, GUNS], { rerank });
+    const res = await gw({ q: '三体', gear: 'precise', apiKey: 'k-123' });
+    expect(res.items[0]?.sourceId).toBe('1000');
+    expect(res.items[0]?.pickedBy).toBe('llm');
+    expect(res.items[0]?.why[0]).toContain('大仲马');
+  });
+
+  it('模型挂了就退回规则排序，并明确「不额外计费」', async () => {
+    const rerank = vi.fn(async () => {
+      throw new Error('429');
+    });
+    const gw = gatewayWith(async () => [SANTI, GUNS], { rerank });
+    const res = await gw({ q: '三体', gear: 'precise', apiKey: 'k-123' });
+    expect(res.meta.state).toBe('books');
+    expect(res.items[0]?.sourceId).toBe('3066477');
+    expect(res.meta.rerank).toContain('不额外计费');
+  });
+
+  it('没填 key 的精准档结果不进缓存，避免规则结果被冒充成精准结果', async () => {
+    const provider = vi.fn(async () => [SANTI]);
+    const gw = gatewayWith(provider);
+    await gw({ q: '三体', gear: 'precise' });
+    const again = await gw({ q: '三体', gear: 'precise' });
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(again.meta.cached).toBeUndefined();
+  });
+
+  it('缓存键区分档位，免费档与精准档不互相污染', () => {
+    expect(cacheKeyOf('三体', 'free')).not.toBe(cacheKeyOf('三体', 'precise', 'glm-4-flash'));
+  });
+});
