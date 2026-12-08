@@ -16,7 +16,12 @@
 
 import { resolveProvider } from './providers.mjs';
 
-const MAX_CANDIDATES = 20;
+/**
+ * 推理模型对 20 本候选会思考很久（实测三体那句 >30 秒才被 abort）。
+ * 送进模型的候选砍到 12 本：前面规则排序已经把最相关的排在前面，
+ * 12 本足够覆盖，却能把推理时间压下来一大截。
+ */
+const MAX_CANDIDATES = 12;
 
 /**
  * 推理模型要把 max_tokens 抬到远高于普通模型的量级。
@@ -43,7 +48,9 @@ function buildPrompt(query, books) {
     '- 只能从候选里挑，不许新增、不许改名、不许编造 id。',
     '- 如果候选里没有一本对得上，返回空数组。',
     '- 理由必须基于候选里的信息（书名、作者、出版社、评分），一句话，不超过 30 字，不许空话。',
-    '- 只输出 JSON 数组，不要解释、不要代码块标记。格式：[{"id":"123","why":"理由"}]',
+    // JSON 模式下模型只能返回对象，不能返回裸数组。让模型把列表包在 picks 里，
+    // 否则智谱会改成只返回一个 {"id":...}，8 本候选被压成 1 本。
+    '- 只输出 JSON 对象，不要解释、不要代码块标记。格式：{"picks":[{"id":"123","why":"理由"},{"id":"456","why":"理由"}]}',
     '',
     `用户原话：${query}`,
     '候选：',
@@ -51,24 +58,66 @@ function buildPrompt(query, books) {
   ].join('\n');
 }
 
-/** 从模型输出里抠出 JSON 数组：容忍 ```json 包裹、前后废话、全角引号 */
+/**
+ * 从模型输出里抠出挑选结果。
+ *
+ * 兼容三种形状，因为模型在 JSON 模式下并不总按提示走：
+ * 1. {"picks":[{"id","why"},...]} —— 我们现在要求的新格式
+ * 2. [{"id","why"},...]           —— 旧格式 / 有些厂商不认 json_object
+ * 3. {"id","why"}                 —— 智谱在旧提示下会把 8 本压成 1 本对象
+ *
+ * 容忍 ```json 包裹、前后废话、全角引号。解析不出来返回空数组，
+ * 由网关如实说明「模型没挑出合适的」，不冒充成功。
+ */
 export function parseRerankOutput(text) {
   const raw = String(text ?? '');
-  const start = raw.indexOf('[');
-  const end = raw.lastIndexOf(']');
-  if (start < 0 || end <= start) return [];
-  let body = raw.slice(start, end + 1);
+  let body = raw;
+  const fence = raw.indexOf('```');
+  if (fence >= 0) {
+    const start = raw.indexOf('\n', fence);
+    const end = raw.indexOf('```', start < 0 ? fence : start + 1);
+    if (start >= 0 && end > start) body = raw.slice(start + 1, end);
+  }
   body = body.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
-  try {
-    const arr = JSON.parse(body);
-    if (!Array.isArray(arr)) return [];
-    return arr
-      .filter((x) => x !== null && typeof x === 'object')
+
+  const candidates = [body.trim()];
+  const firstBrace = body.indexOf('{');
+  const lastBrace = body.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    candidates.push(body.slice(firstBrace, lastBrace + 1));
+  }
+  const firstBracket = body.indexOf('[');
+  const lastBracket = body.lastIndexOf(']');
+  if (firstBracket >= 0 && lastBracket > firstBracket) {
+    candidates.push(body.slice(firstBracket, lastBracket + 1));
+  }
+
+  const normalize = (list) =>
+    list
+      .filter((x) => x !== null && typeof x === 'object' && !Array.isArray(x))
       .map((x) => ({ id: String(x.id ?? ''), why: String(x.why ?? '').slice(0, 60) }))
       .filter((x) => x.id.length > 0);
-  } catch {
-    return [];
+
+  for (const candidate of candidates) {
+    let obj;
+    try {
+      obj = JSON.parse(candidate);
+    } catch {
+      continue;
+    }
+    if (Array.isArray(obj)) return normalize(obj);
+    if (obj === null || typeof obj !== 'object') continue;
+    // 新格式优先；items 是少数模型的同义写法；单对象是旧格式的兜底
+    const list = Array.isArray(obj.picks)
+      ? obj.picks
+      : Array.isArray(obj.items)
+        ? obj.items
+        : typeof obj.id === 'string'
+          ? [obj]
+          : null;
+    if (list !== null) return normalize(list);
   }
+  return [];
 }
 
 /**
@@ -86,7 +135,6 @@ export async function callLlmText(options) {
     providerId,
     baseUrl: baseUrlInput,
     model: modelInput,
-    timeoutMs = 12000,
     fetchImpl = fetch,
     systemPrompt = '你只输出一个 JSON 对象或数组，不要任何其他文字。',
   } = options;
@@ -97,6 +145,13 @@ export async function callLlmText(options) {
   const resolved = resolveProvider({ providerId, baseUrl: baseUrlInput, model: modelInput });
   if (resolved.baseUrl.length === 0) throw new Error('没有可用的模型地址');
   if (resolved.model.length === 0) throw new Error('没有可用的模型名');
+
+  /**
+   * 推理模型先思考再回答，一次 rerank 实测 17–32 秒（候选多、书名相似时
+   * 更久）；统一的 12 秒会把本该成功的调用砍掉。普通模型 12 秒足够。
+   * 调用方显式传 timeoutMs 时以它为准（测试用它避免真等）。
+   */
+  const timeoutMs = options.timeoutMs ?? (resolved.reasoningHeavy ? 45_000 : 12_000);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

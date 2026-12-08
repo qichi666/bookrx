@@ -323,11 +323,17 @@ export function createGateway(options = {}) {
               why: p.why.length > 0 ? [p.why] : p.book.why,
               pickedBy: 'llm',
             }));
+            const providerNote = result.provider ? result.provider : '';
+            withNote(`模型重排（${[providerNote, result.model].filter(Boolean).join(' · ')}）`);
+          } else {
+            // 模型调用成功但没挑出书（返回空数组 / 输出格式没解析出来）。
+            // 不能写「模型重排」——那是在骗用户说这次排序用了模型。
+            withNote('模型这次没挑出合适的，按规则排序展示');
           }
-          const providerNote = result.provider ? result.provider : '';
-          withNote(`模型重排（${[providerNote, result.model].filter(Boolean).join(' · ')}）`);
-        } catch {
-          // 花了钱却没结果是最糟的：退回规则排序，并如实说明
+        } catch (e) {
+          // 花了钱却没结果是最糟的：退回规则排序，并如实说明。
+          // 错误类型只进服务端日志（callLlmText 的报错不含 key），方便定位超时/限流。
+          console.error('[精准档] 模型重排失败：', String(e?.message ?? e));
           withNote('精准档这次没成功，已退回规则排序（不额外计费）');
         }
       }

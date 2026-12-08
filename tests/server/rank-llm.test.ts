@@ -260,6 +260,19 @@ describe('输出解析', () => {
     expect(parseRerankOutput('[{“id”:“1”,“why”:“好”}]')).toEqual([{ id: '1', why: '好' }]);
   });
 
+  it('新格式：picks 包在对象里（JSON 模式只能返回对象，不能返回裸数组）', () => {
+    expect(parseRerankOutput('{"picks":[{"id":"1","why":"对的"},{"id":"2","why":"也好"}]}')).toEqual([
+      { id: '1', why: '对的' },
+      { id: '2', why: '也好' },
+    ]);
+  });
+
+  it('旧格式兜底：模型把多本压成单个对象时也能救回一本', () => {
+    expect(parseRerankOutput('{"id":"3","why":"经典儿童文学"}')).toEqual([
+      { id: '3', why: '经典儿童文学' },
+    ]);
+  });
+
   it('完全不是 JSON 时返回空数组，不抛异常', () => {
     expect(parseRerankOutput('我觉得《三体》最合适')).toEqual([]);
     expect(parseRerankOutput('')).toEqual([]);

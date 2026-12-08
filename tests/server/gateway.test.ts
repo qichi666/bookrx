@@ -151,6 +151,16 @@ describe('网关：精准档与降级', () => {
     expect(res.items[0]?.why[0]).toContain('大仲马');
   });
 
+  it('模型调用成功但没挑出书时，不说「模型重排」，如实按规则排', async () => {
+    const rerank = vi.fn(async () => ({ picks: [], model: 'fake-model' }));
+    const gw = gatewayWith(async () => [SANTI, GUNS], { rerank });
+    const res = await gw({ q: '三体', gear: 'precise', apiKey: 'k-123' });
+    expect(res.meta.state).toBe('books');
+    expect(res.items[0]?.sourceId).toBe('3066477');
+    expect(res.meta.rerank).toContain('没挑出合适的');
+    expect(res.meta.rerank).not.toContain('模型重排');
+  });
+
   it('模型挂了就退回规则排序，并明确「不额外计费」', async () => {
     const rerank = vi.fn(async () => {
       throw new Error('429');

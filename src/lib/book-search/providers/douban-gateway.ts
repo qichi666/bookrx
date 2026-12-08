@@ -47,7 +47,12 @@ interface GatewayResponse {
  * 增强档最多打三路上游，也比免费档慢一点。
  * 抽成常量是为了让测试能断言「三档不同」，而不是去读实现源码。
  */
-export const GATEWAY_TIMEOUT_MS = { free: 12_000, enhanced: 25_000, precise: 30_000 } as const;
+/**
+ * 精准档要串两次模型调用（先改写检索词，再重排候选）。推理模型单次就要
+ * 17–32 秒，两次加上豆瓣检索可能逼近 60 秒；给 30 秒会在模型还在算的时候
+ * 把页面掐断。留 90 秒，正常情况仍然远早于此返回。
+ */
+export const GATEWAY_TIMEOUT_MS = { free: 12_000, enhanced: 25_000, precise: 90_000 } as const;
 
 export interface GatewayOutcome {
   ok: boolean;
