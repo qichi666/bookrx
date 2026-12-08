@@ -104,7 +104,7 @@ export function explainChoice(args: Record<string, unknown>, ctx: ToolContext): 
       book_id: b.book_id,
       field: 'tier',
       value: b.tier,
-      text: b.tier === 'strong' ? '匹配度高' : b.tier === 'worth' ? '值得一试' : '先试着看看',
+      text: b.tier === 'strong' ? '高度契合' : b.tier === 'worth' ? '较为契合' : '换个角度',
     });
     if (b.est_reading_hours !== null) {
       claims.push({

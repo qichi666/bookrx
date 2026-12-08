@@ -23,9 +23,9 @@ const emit = defineEmits<{
 }>();
 
 const TIER_TEXT: Record<string, string> = {
-  strong: '匹配度高',
-  worth: '值得一试',
-  explore: '先看看',
+  strong: '高度契合',
+  worth: '较为契合',
+  explore: '换个角度',
 };
 
 const DEFAULT_MINUTES = 20;

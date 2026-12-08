@@ -94,7 +94,7 @@ const cappedByPrimary = computed(() => props.primaryHit === 0);
         {{ TIER_WORTH_MIN_BP }} 分以上「较为契合」，其余「换个角度」。
       </p>
       <p v-if="cappedByCoverage" class="fit-caveat">
-        这本书的标注覆盖不全（{{ coverageBp }} / 10000），所以档位被压到「值得一试」——
+        这本书的标注覆盖不全（{{ coverageBp }} / 10000），所以档位被压到「较为契合」——
         不是它不合你，是我们对它的了解还不够，不该替它说满话。
       </p>
       <p v-if="cappedByPrimary" class="fit-caveat">
