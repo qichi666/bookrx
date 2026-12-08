@@ -9,16 +9,22 @@
  * 2. 熔断打开时秒回 `off`，不让每个用户都白等满超时
  * 3. 上游空结果缓存住：同一句废话不反复打上游（这类查询最容易把配额烧光）
  * 4. 精准档失败**退回规则排序**，而不是返回空——用户花了钱还看不到东西是最糟的
+ *
+ * 检索前还有一道**改写**（rank/rewrite.mjs）：用户说「给8岁小孩的书」，书里
+ * 写的是「绘本/童书」——受众词得先翻成题材词才检索得到。这是「搜不到」的根治。
+ * 不是找书的话（问诊等）在改写阶段就被拦下，不硬凑书单。
  */
 
 import { createBreaker } from './lib/breaker.mjs';
 import { createCache } from './lib/cache.mjs';
 import { rerankWithLlm } from './rank/llm.mjs';
 import { coreQuery, rankByRules } from './rank/rules.mjs';
-import { expandQuery } from './rank/semantics.mjs';
+import { prepareSearch } from './rank/prepare.mjs';
+import { rewriteWithLlm } from './rank/rewrite-llm.mjs';
 import { collectAuthorWorks, detectAuthor, matchesAuthor } from './rank/author-collect.mjs';
 import { SEARCH_PAGE_SIZE } from './providers/douban.mjs';
 import { searchDouban } from './providers/douban.mjs';
+import { searchDoubanMobileHtml } from './providers/douban-mobile-html.mjs';
 
 const MAX_QUERY = 80;
 
@@ -132,9 +138,12 @@ function mergeBooks(a, b) {
 
 export function createGateway(options = {}) {
   const provider = options.provider ?? searchDouban;
+  /** 题材词走这条通道：移动 HTML 页按题材召回，rexxar 只认书名/人名 */
+  const htmlProvider = options.htmlProvider ?? searchDoubanMobileHtml;
   const cache = options.cache ?? createCache();
   const breaker = options.breaker ?? createBreaker();
   const rerank = options.rerank ?? rerankWithLlm;
+  const rewriter = options.rewriter ?? rewriteWithLlm;
   const limit = options.limit ?? 10;
   const now = options.now ?? Date.now;
 
@@ -176,19 +185,30 @@ export function createGateway(options = {}) {
     const upstream = coreQuery(query);
     const lookup = upstream.length > 0 ? upstream : query;
 
-    /**
-     * 增强档：把核心词按本地近义词词典切开、扩成几句，分别检索后合并。
-     *
-     * 免费档只打一次上游。增强档最多打三次——这是它「更聪明」的代价，
-     * 也是它仍然免费的原因：多打的两次是豆瓣的检索，不是模型的 token。
-     * 一次词典都没命中时，检索式与免费档完全一样，不额外打上游。
-     */
-    const expansion = gear === 'enhanced' ? expandQuery(lookup) : { terms: [], extras: [], via: [] };
-    const lookups = expansion.terms.length > 0 ? expansion.terms : [lookup];
+    // 意图分流 + 查询改写：详见 rank/prepare.mjs
+    const prepared = await prepareSearch({
+      query, lookup, gear, apiKey, model, providerId, baseUrl, rewriter,
+    });
+    if (prepared.reject !== null) {
+      const out = {
+        items: [],
+        meta: { state: 'not_book', gear, message: prepared.reject },
+      };
+      // 拒绝也缓存：同一句问话不反复走分流
+      cache.set(key, out, 10 * 60 * 1000);
+      return out;
+    }
+    const { lookups, useHtml, extras, via, note: rewriteNote } = prepared;
 
     let raw;
     try {
-      raw = await collect(provider, lookups);
+      // 题材词走 HTML 通道；一路拿不到书就退回桌面/移动 JSON 兜底
+      if (useHtml) {
+        const htmlBooks = await collect(htmlProvider, lookups);
+        raw = htmlBooks.length > 0 ? htmlBooks : await collect(provider, [lookup]);
+      } else {
+        raw = await collect(provider, lookups);
+      }
       breaker.success();
     } catch (err) {
       breaker.failure();
@@ -263,24 +283,37 @@ export function createGateway(options = {}) {
 
     // 精准档先把候选放宽到 20 条交给模型挑，再收敛到展示条数。
     // 增强档也放宽一点：多路检索合并进来的候选更多，先让规则排一遍再看前 10。
-    const ranked = rankByRules(raw, query, gear === 'free' ? limit : 20, expansion.extras, authorMode);
+    const ranked = rankByRules(raw, query, gear === 'free' ? limit : 20, extras, authorMode);
     let items = ranked.slice(0, limit);
     let rerankNote = null;
 
-    if (gear === 'enhanced') {
-      // 如实说明这一档干了什么：扩了哪几句、翻了几页、或者「词典没收这句」
-      const parts = [
-        expansion.via.length > 0
-          ? `语义增强（按「${expansion.via.join('、')}」扩成 ${lookups.length} 路检索）`
-          : '语义增强（本地词典没收这句，按字面排）',
-      ];
-      if (authorNote !== null) parts.push(authorNote);
-      rerankNote = parts.join('；');
+    /**
+     * 如实说明这一轮干了什么：改写了什么、扩了哪几句、翻了几页。
+     * 用户有权知道「为什么给我这几本」——尤其是改写把「小孩」换成了「绘本」，
+     * 不说清楚会让人以为搜错了。
+     */
+    const notes = [];
+    if (rewriteNote !== null) notes.push(rewriteNote);
+    else if (via.length > 0 && useHtml) {
+      // 本地受众改写：tell 用户「小孩」被翻成了「绘本」，别以为搜错了
+      notes.push(`按「${via.join('、')}」翻成题材词「${lookups.join('、')}」找的`);
     }
+    if (gear === 'enhanced' && !useHtml) {
+      notes.push(
+        via.length > 0
+          ? `语义增强（按「${via.join('、')}」扩成 ${lookups.length} 路检索）`
+          : '语义增强（本地词典没收这句，按字面排）',
+      );
+      if (authorNote !== null) notes.push(authorNote);
+    }
+    if (notes.length > 0) rerankNote = notes.join('；');
 
+    const withNote = (s) => {
+      rerankNote = rerankNote === null ? s : `${rerankNote}；${s}`;
+    };
     if (gear === 'precise') {
       if (apiKey.length === 0) {
-        rerankNote = '没填 key，这次按规则排的';
+        withNote('没填 key，这次按规则排的');
       } else {
         try {
           const result = await rerank({ query, books: ranked, apiKey, model, providerId, baseUrl });
@@ -292,10 +325,10 @@ export function createGateway(options = {}) {
             }));
           }
           const providerNote = result.provider ? result.provider : '';
-          rerankNote = `模型重排（${[providerNote, result.model].filter(Boolean).join(' · ')}）`;
+          withNote(`模型重排（${[providerNote, result.model].filter(Boolean).join(' · ')}）`);
         } catch {
           // 花了钱却没结果是最糟的：退回规则排序，并如实说明
-          rerankNote = '精准档这次没成功，已退回规则排序（不额外计费）';
+          withNote('精准档这次没成功，已退回规则排序（不额外计费）');
         }
       }
     }

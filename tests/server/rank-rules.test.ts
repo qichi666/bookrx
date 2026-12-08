@@ -53,6 +53,20 @@ describe('问句外壳剥离', () => {
   it('「看完《三体》看什么」不会被误剥书名', () => {
     expect(coreQuery('看完《三体》看什么')).toContain('三体');
   });
+
+  it('「给我一本8岁小孩读的书」剥成「8岁小孩」：套话不进检索词', () => {
+    expect(coreQuery('给我一本8岁小孩读的书')).toBe('8岁小孩');
+  });
+
+  it('「求一本适合孕妇看的书」剥成「适合孕妇」或更短，绝不留下「求一本」', () => {
+    const out = coreQuery('求一本适合孕妇看的书');
+    expect(out.startsWith('求')).toBe(false);
+    expect(out).toContain('孕妇');
+  });
+
+  it('书名本身以这些字开头时不能误剥：「老人与海怎么样」留下「老人与海」', () => {
+    expect(coreQuery('老人与海怎么样')).toBe('老人与海');
+  });
 });
 
 describe('作者模式：查作者时书名不算分', () => {

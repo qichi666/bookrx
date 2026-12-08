@@ -203,7 +203,19 @@ export async function searchDoubanDesktop(query, options = {}) {
     const html = await res.text();
     const page = parseDoubanPage(html);
     if (!page.understood) throw new DoubanError('页面结构不认识（可能改版或质询）', res.status);
-    if (page.books.length === 0 && page.total > 0) {
+    /**
+     * 残缺页判据必须用 `resultTotal`（豆瓣的 total，总命中数），不能用 `total`
+     * （豆瓣的 count，本页容量恒 15）。
+     *
+     * 真没结果时长这样：`count=15, total=0, items=[]`（实测「给我一本8岁小孩」
+     * 的剥壳词）。这是诚实的空，要返回空数组让网关缓存，不能报错。
+     * 限流残缺页则是：`count=15, total=几百, items=[]`——豆瓣明说有这么多本，
+     * 却一条都没给，这才不可信。
+     *
+     * 用错字段（拿 count 当依据）会把每一次「真没结果」都误报成网络故障，
+     * 用户看到的是「检索没成功」而不是「没找到」——这正是那句查询的病根之一。
+     */
+    if (page.books.length === 0 && page.resultTotal > 0 && page.total > 0) {
       throw new DoubanError('豆瓣返回了残缺页（限流），这次结果不可信', res.status);
     }
     return page.books;

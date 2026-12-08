@@ -19,7 +19,7 @@ import { isVague, outsideSearchTerm, parseBookQuery } from './nl-parse.js';
 import { searchViaGateway } from './providers/douban-gateway.js';
 import type { Gear } from '../online-settings.js';
 import { normalizeGear } from '../online-settings.js';
-export type OnlineState = 'books' | 'empty' | 'error' | 'off' | 'vague';
+export type OnlineState = 'books' | 'empty' | 'error' | 'off' | 'vague' | 'not_book';
 
 export interface OnlineOutcome {
   state: OnlineState;
@@ -187,6 +187,15 @@ export async function findBooksOnline(
   });
 
   if (!outcome.ok) {
+    // 「不是找书」不是网络故障：如实回绝不累计熔断，别连累下一次真找书
+    if (outcome.state === 'not_book') {
+      return {
+        state: 'not_book',
+        books: [],
+        query: q,
+        message: outcome.message ?? '这句话不像是在找书，这里只帮你找书。',
+      };
+    }
     failStreak += 1;
     const hint = outsideSearchTerm(input);
     if (outcome.state === 'off') {

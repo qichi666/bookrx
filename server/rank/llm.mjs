@@ -71,51 +71,44 @@ export function parseRerankOutput(text) {
   }
 }
 
-export async function rerankWithLlm(options) {
+/**
+ * 调一次兼容 OpenAI 协议的模型，拿回正文文本。
+ *
+ * rerank 和 rewrite 共用这一份：厂商解析、推理模型 token、reasoning_content
+ * 兜底、JSON 模式都是容易出错的地方，写两份迟早走偏。
+ *
+ * 返回 `{ text, model, provider }`，失败抛 Error（不含 key）。
+ */
+export async function callLlmText(options) {
   const {
-    query,
-    books,
+    prompt,
     apiKey,
     providerId,
     baseUrl: baseUrlInput,
     model: modelInput,
     timeoutMs = 12000,
     fetchImpl = fetch,
+    systemPrompt = '你只输出一个 JSON 对象或数组，不要任何其他文字。',
   } = options;
 
   if (typeof apiKey !== 'string' || apiKey.trim().length === 0) {
     throw new Error('没有可用的 key');
   }
-  if (books.length === 0) return { picks: [], model: modelInput ?? '' };
-
   const resolved = resolveProvider({ providerId, baseUrl: baseUrlInput, model: modelInput });
-  if (resolved.baseUrl.length === 0) {
-    throw new Error('没有可用的模型地址');
-  }
-  if (resolved.model.length === 0) {
-    throw new Error('没有可用的模型名');
-  }
+  if (resolved.baseUrl.length === 0) throw new Error('没有可用的模型地址');
+  if (resolved.model.length === 0) throw new Error('没有可用的模型名');
 
-  const candidates = books.slice(0, MAX_CANDIDATES);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-
   const body = {
     model: resolved.model,
     temperature: 0,
     max_tokens: resolved.reasoningHeavy ? MAX_TOKENS_REASONING : MAX_TOKENS_NORMAL,
-    messages: [{ role: 'user', content: buildPrompt(query, candidates) }],
+    messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: prompt }],
   };
-  // JSON 模式能显著降低解析失败率：模型被强制输出合法 JSON，
-  // 不用再从「我认为是第 1 本」这种自然语言里抠数组。
-  if (resolved.supportsJsonMode) {
-    body.response_format = { type: 'json_object' };
-    // 有的厂商在 JSON 模式下要求 prompt 里出现 "json" 字样，否则报错
-    body.messages = [
-      { role: 'system', content: '你只输出一个 JSON 数组，不要任何其他文字。' },
-      body.messages[0],
-    ];
-  }
+  // JSON 模式强制合法 JSON；有的厂商要求 prompt 里有 "json" 字样，
+  // system prompt 已经带了，两个条件都满足。
+  if (resolved.supportsJsonMode) body.response_format = { type: 'json_object' };
 
   try {
     const res = await fetchImpl(`${resolved.baseUrl.replace(/\/$/, '')}/chat/completions`, {
@@ -127,35 +120,56 @@ export async function rerankWithLlm(options) {
       },
       body: JSON.stringify(body),
     });
+    if (!res.ok) throw new Error(`模型接口返回 ${res.status}`); // 只带状态码，不写 key
 
-    if (!res.ok) {
-      // 只带状态码，绝不把请求头或 key 写进错误
-      throw new Error(`模型接口返回 ${res.status}`);
-    }
     const data = await res.json();
     const message = data?.choices?.[0]?.message;
-    // 推理模型有时把结果放在 reasoning_content 里（尤其当正文被思考
-    // 挤空的时候）。两个都读，哪个有内容用哪个。
-    //
-    // 这里必须用「长度判断」而不是 `??`：正文被挤空时 content 是**空字符串**，
-    // 不是 null——`??` 不会回落到 reasoning_content，兜底正好在最需要它的
-    // 时候失效（表现：调用成功、花了钱、拿到空数组）。
+    // 推理模型有时把结果放在 reasoning_content 里。必须用「长度判断」而不是
+    // `??`：正文被挤空时 content 是空字符串，不是 null，`??` 不会回落。
     const content = String(message?.content ?? '');
     const reasoning = String(message?.reasoning_content ?? '');
     const text = content.trim().length > 0 ? content : reasoning;
-    const parsed = parseRerankOutput(text);
-
-    // 只认候选里真实存在的 id：模型编的 id 直接丢弃
-    const byId = new Map(candidates.map((b) => [String(b.sourceId), b]));
-    const picks = [];
-    const seen = new Set();
-    for (const p of parsed) {
-      if (seen.has(p.id) || !byId.has(p.id)) continue;
-      seen.add(p.id);
-      picks.push({ book: byId.get(p.id), why: p.why });
-    }
-    return { picks, model: resolved.model, provider: resolved.label };
+    return { text, model: resolved.model, provider: resolved.label };
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function rerankWithLlm(options) {
+  const {
+    query,
+    books,
+    apiKey,
+    providerId,
+    baseUrl,
+    model,
+    timeoutMs,
+    fetchImpl,
+  } = options;
+
+  if (books.length === 0) return { picks: [], model: model ?? '' };
+
+  const candidates = books.slice(0, MAX_CANDIDATES);
+  const { text, model: usedModel, provider } = await callLlmText({
+    prompt: buildPrompt(query, candidates),
+    apiKey,
+    providerId,
+    baseUrl,
+    model,
+    timeoutMs,
+    fetchImpl,
+    systemPrompt: '你只输出一个 JSON 数组，不要任何其他文字。',
+  });
+
+  const parsed = parseRerankOutput(text);
+  // 只认候选里真实存在的 id：模型编的 id 直接丢弃
+  const byId = new Map(candidates.map((b) => [String(b.sourceId), b]));
+  const picks = [];
+  const seen = new Set();
+  for (const p of parsed) {
+    if (seen.has(p.id) || !byId.has(p.id)) continue;
+    seen.add(p.id);
+    picks.push({ book: byId.get(p.id), why: p.why });
+  }
+  return { picks, model: usedModel, provider };
 }

@@ -96,12 +96,15 @@ describe('检索结果映射', () => {
 });
 
 describe('残缺页（限流）不能被当成「没有这本书」', () => {
-  const partial = '<script>window.__DATA__ = {"count":15,"items":[{"tpl_name":"search_more"}]}</script>';
+  // 真实形态：count 是本页容量（15），total 是总命中数。限流时豆瓣明说有 382 本，
+  // 却一条都不给——total>0 而 items 空才是「不可信」的判据。
+  const partial = '<script>window.__DATA__ = {"count":15,"total":382,"items":[{"tpl_name":"search_more"}]}</script>';
 
-  it('count 有值但一条书都没解析出来时，标记为残缺而不是空结果', () => {
+  it('总数有值但一条书都没解析出来时，标记为残缺而不是空结果', () => {
     const page = parseDoubanPage(partial);
     expect(page.understood).toBe(true);
     expect(page.total).toBe(15);
+    expect(page.resultTotal).toBe(382);
     expect(page.books).toEqual([]);
   });
 
@@ -110,6 +113,19 @@ describe('残缺页（限流）不能被当成「没有这本书」', () => {
     await expect(
       searchDouban('失恋', { fetchImpl: fake as unknown as typeof fetch }),
     ).rejects.toBeInstanceOf(DoubanError);
+  });
+
+  /**
+   * 反例锁死这一轮的病根：「给我一本8岁小孩」剥壳后 total=0、items=[] 是
+   * **诚实的空**。旧判据拿 count（恒 15）当依据，把它误报成网络故障，
+   * 用户看到「检索没成功」而不是「没找到」。
+   */
+  it('真没结果（total=0、items 空）返回空数组，不抛错、不当限流', async () => {
+    const honestEmpty = '<script>window.__DATA__ = {"count":15,"total":0,"start":0,"items":[]}</script>';
+    const fake = async () => ({ ok: true, status: 200, text: async () => honestEmpty });
+    await expect(
+      searchDouban('给我一本8岁小孩', { fetchImpl: fake as unknown as typeof fetch }),
+    ).resolves.toEqual([]);
   });
 
   it('页面结构完全看不懂时也抛错，不静默返回空', async () => {

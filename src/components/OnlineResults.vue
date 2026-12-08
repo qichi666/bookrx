@@ -86,7 +86,10 @@ function meta(b: OnlineBook): string {
   <p v-if="loading" class="online-note">正在到网上找书，可能要几秒…</p>
 
   <template v-else-if="state !== undefined">
-    <p v-if="state === 'vague' || state === 'error' || state === 'off'" class="online-note">
+    <p
+      v-if="state === 'vague' || state === 'error' || state === 'off' || state === 'not_book'"
+      class="online-note"
+    >
       {{ message }}
     </p>
     <p v-else-if="state === 'empty'" class="online-note">

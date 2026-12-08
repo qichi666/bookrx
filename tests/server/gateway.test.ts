@@ -321,3 +321,103 @@ describe('网关：作者作品全集（增强档）', () => {
     expect(provider).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('网关：查询改写（受众 → 题材）', () => {
+  const HAITI = book({ sourceId: '24529161', title: '海蒂怀孕大百科', authors: [], rating: 9, ratingCount: null });
+  const HUAIBI = book({ sourceId: '1151386', title: '怀孕圣经', authors: [], rating: 8.2, ratingCount: null });
+
+  it('「给我一本孕妇看的书」：改写词走 HTML 通道，桌面通道不被打', async () => {
+    const desktop = vi.fn(async () => []);
+    const html = vi.fn(async () => [HUAIBI, HAITI]);
+    const gw = gatewayWith(desktop, { htmlProvider: html });
+    const res = await gw({ q: '给我一本孕妇看的书', gear: 'free' });
+    expect(res.meta.state).toBe('books');
+    expect(html).toHaveBeenCalled();
+    expect(desktop).not.toHaveBeenCalled();
+    expect(res.meta.rerank).toContain('孕妇');
+    expect(res.meta.rerank).toContain('怀孕');
+  });
+
+  it('HTML 通道一无所获时退回桌面兜底，不让改写把搜索变成死路', async () => {
+    const desktop = vi.fn(async () => [HAITI]);
+    const html = vi.fn(async () => []);
+    const gw = gatewayWith(desktop, { htmlProvider: html });
+    const res = await gw({ q: '老人看什么书', gear: 'free' });
+    expect(res.meta.state).toBe('books');
+    expect(html).toHaveBeenCalled();
+    expect(desktop).toHaveBeenCalled();
+  });
+
+  it('改写词命中书名时给语义加分，理由里写清是哪个词', async () => {
+    // 书名里真含「绘本」才加分；《海蒂怀孕大百科》不含就不该硬加——
+    // 语义加分只给「扩出来才得到的信息」，不能对所有书无差别撒分。
+    const pictureBook = book({ sourceId: '8', title: '小熊宝宝绘本', authors: [], rating: 9.1, ratingCount: null });
+    const html = vi.fn(async () => [HAITI, pictureBook]);
+    const gw = gatewayWith(async () => [], { htmlProvider: html });
+    const res = await gw({ q: '给我一本8岁小孩读的书', gear: 'free' });
+    expect(res.meta.state).toBe('books');
+    const matched = res.items.find((b) => b.sourceId === '8');
+    expect(matched?.why.join('')).toContain('绘本');
+  });
+
+  it('非找书问句在检索前就被拦下，不打任何上游', async () => {
+    const desktop = vi.fn(async () => [SANTI]);
+    const html = vi.fn(async () => []);
+    const gw = gatewayWith(desktop, { htmlProvider: html });
+    const res = await gw({ q: '我昨天拉屎拉出血了怎么办', gear: 'free' });
+    expect(res.meta.state).toBe('not_book');
+    expect(res.meta.message).toContain('医生');
+    expect(desktop).not.toHaveBeenCalled();
+    expect(html).not.toHaveBeenCalled();
+  });
+});
+
+describe('网关：精准档 LLM 改写', () => {
+  it('模型判 not_book 时不检索、不排序，如实回绝', async () => {
+    const desktop = vi.fn(async () => [SANTI]);
+    const rewriter = vi.fn(async () => ({ notBook: true, terms: [], via: '', model: 'glm', provider: '智谱' }));
+    const rerank = vi.fn(async () => ({ picks: [], model: 'glm' }));
+    const gw = gatewayWith(desktop, { rewriter, rerank });
+    const res = await gw({ q: '帮我写篇论文', gear: 'precise', apiKey: 'sk-x' });
+    expect(res.meta.state).toBe('not_book');
+    expect(rewriter).toHaveBeenCalled();
+    expect(desktop).not.toHaveBeenCalled();
+    expect(rerank).not.toHaveBeenCalled();
+  });
+
+  it('模型改写产出题材词，说明里写清「翻成什么」', async () => {
+    const rewriter = vi.fn(async () => ({
+      notBook: false,
+      terms: ['怀孕', '孕期'],
+      via: '孕妇',
+      model: 'deepseek-chat',
+      provider: 'DeepSeek',
+    }));
+    const html = vi.fn(async () => [book({ sourceId: '9', title: '怀孕圣经' })]);
+    const gw = gatewayWith(async () => [], { rewriter, htmlProvider: html, rerank: async () => ({ picks: [], model: 'x' }) });
+    const res = await gw({ q: '孕妇读什么', gear: 'precise', apiKey: 'sk-x' });
+    expect(res.meta.state).toBe('books');
+    expect(res.meta.rerank).toContain('模型改写');
+    expect(res.meta.rerank).toContain('怀孕');
+    expect(html).toHaveBeenCalled();
+  });
+
+  it('模型改写失败时退回本地词典，搜索照常进行', async () => {
+    const rewriter = vi.fn(async () => {
+      throw new Error('模型接口返回 500');
+    });
+    const html = vi.fn(async () => [book({ sourceId: '9', title: '绘本' })]);
+    const gw = gatewayWith(async () => [], { rewriter, htmlProvider: html });
+    const res = await gw({ q: '小孩读什么', gear: 'precise', apiKey: 'sk-x' });
+    expect(res.meta.state).toBe('books');
+    expect(res.meta.rerank).toContain('本地词典');
+    expect(html).toHaveBeenCalled();
+  });
+
+  it('没填 key 时精准档只走本地改写，不调模型', async () => {
+    const rewriter = vi.fn(async () => ({ notBook: false, terms: ['x'], via: '', model: '', provider: '' }));
+    const gw = gatewayWith(async () => [], { rewriter, htmlProvider: async () => [book({ sourceId: '1', title: '绘本' })] });
+    await gw({ q: '小孩读什么', gear: 'precise', apiKey: '' });
+    expect(rewriter).not.toHaveBeenCalled();
+  });
+});

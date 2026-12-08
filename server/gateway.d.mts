@@ -5,7 +5,7 @@ import type { RerankPick } from './rank/llm.d.mts';
 
 export type Gear = 'free' | 'enhanced' | 'precise';
 
-export type GatewayState = 'books' | 'empty' | 'error' | 'off' | 'invalid';
+export type GatewayState = 'books' | 'empty' | 'error' | 'off' | 'invalid' | 'not_book';
 
 export interface GatewayItem extends DoubanBook {
   score: number;
@@ -41,6 +41,8 @@ export interface GatewayInput {
 
 export interface GatewayOptions {
   provider?: (query: string) => Promise<DoubanBook[]>;
+  /** 题材词检索通道：移动 HTML 页按题材召回 */
+  htmlProvider?: (query: string) => Promise<DoubanBook[]>;
   cache?: Cache;
   breaker?: Breaker;
   rerank?: (options: {
@@ -51,6 +53,14 @@ export interface GatewayOptions {
     providerId?: string;
     baseUrl?: string;
   }) => Promise<{ picks: RerankPick[]; model: string; provider?: string }>;
+  /** 精准档查询改写：失败时网关自动退回本地词典 */
+  rewriter?: (options: {
+    query: string;
+    apiKey: string;
+    model?: string;
+    providerId?: string;
+    baseUrl?: string;
+  }) => Promise<{ notBook: boolean; terms: string[]; via: string; extras?: string[]; model?: string; provider?: string }>;
   limit?: number;
   now?: () => number;
 }
