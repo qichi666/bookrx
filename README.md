@@ -1,8 +1,23 @@
 # BookRx（书方）
 
-说清你此刻的困境，它给 5 本确实对味的书，每本说清为什么是它——**能读的直接在这里读。**
+**一个不靠大模型打分的荐书工具：同一份输入永远得到同一份结果，每本书都说得清为什么是它。** 说清你此刻的困境，给你 5 本确实读得下去的书——能读的直接在这里读。
+
+![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Vue 3](https://img.shields.io/badge/Vue-3-42b883) ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6) ![tests](https://img.shields.io/badge/tests-1087%20passing-brightgreen)
+
+> **在线试用，不用安装**：[GitHub Pages 演示站](https://qichi666.github.io/bookrx/) · [完整版（含联网找书）](https://bookrx-find-books.app.workbuddy.host/?sharecode=O25HSFYZML)
+>
+> 完整版链接里的 `sharecode` 是发布平台的访问码，必须整条复制；少带这个码，后端接口会被拦成 403。
 
 ![首页：三个入口，一条中轴](docs/screenshots/home.png)
+
+## 它跟别的荐书工具不一样在哪
+
+- **不靠大模型打分**。七因子万分制、定点整数加权，同一份输入永远同一结果——刷新一万次顺序不变，可以被复现、被检查、被争论。
+- **宁可说「这些都不对」，也不硬凑 5 本**。库里没有对症的书时，明说不对并给出库外书名，而不是拿三本沾边的填满列表。
+- **只给档位，不给「92% 匹配」**。加权和不是概率，渲染成百分比是在伪造精度。
+- **推荐完能当场读**。导入自己的 EPUB / TXT，翻页、改字号、划线、笔记全在本机，不上传。
+
+下面讲它怎么算的；不想看直接 [打开演示站](https://qichi666.github.io/bookrx/) 走一遍四屏问卷。
 
 ## 推荐引擎：七因子，每一分都可追溯
 
@@ -52,11 +67,7 @@ npm start            # 构建 + 单端口同时提供页面与 /api，完整版
 
 想看它长什么样、怎么打分、为什么这么设计 → [`docs/方案总览.md`](docs/方案总览.md)
 
-**在线试用**
-
-- 静态演示（GitHub Pages）：<https://qichi666.github.io/bookrx/> ——除联网找书外全部可用
-- 完整版（含联网检索）：<https://bookrx-find-books.app.workbuddy.host/?sharecode=O25HSFYZML>
-  （地址里的 `sharecode` 是发布平台的访问码，必须整条复制；少带这个码，后端接口会被拦成 403）
+试玩入口见本文顶部；静态演示站除联网找书外全部可用。
 
 ---
 
