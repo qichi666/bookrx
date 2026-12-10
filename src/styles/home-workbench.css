@@ -21,6 +21,14 @@
   text-align: center;
 }
 
+/* 品牌标记居中放在标题上方：等比例 120×120，与下方 560 的内容列同一条中轴 */
+.wb-logo {
+  display: block;
+  width: 96px;
+  height: 96px;
+  margin: 0 auto 14px;
+}
+
 .wb-eyebrow {
   max-width: 560px;
   margin: 0 auto 6px;

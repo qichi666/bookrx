@@ -38,6 +38,35 @@ const tagCount = computed(() => {
 
 <template>
   <section class="workbench">
+    <!--
+      品牌标记「路径之书」：一本合上的书，一条曲线自书顶升起指向一枚光点——
+      正是这一页的承诺「从你卡住的地方，指向一本读得下去的书」。
+      配色走项目 token：书与曲线用 --accent，光点用 --text-primary，
+      所以浅色 / 深色主题下都成立，不需要两套资源。
+      aria-hidden：纯装饰，旁边的标题已经把话说完了，读屏不必重复。
+    -->
+    <svg
+      class="wb-logo"
+      viewBox="0 0 120 120"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect
+        x="26" y="54" width="68" height="46" rx="3"
+        fill="none" stroke="var(--accent)" stroke-width="2.5"
+      />
+      <path d="M60 54 V100" stroke="var(--accent)" stroke-width="2" fill="none" />
+      <path
+        d="M34 68 h18 M34 78 h14"
+        stroke="var(--accent)" stroke-width="2" stroke-linecap="round" fill="none"
+      />
+      <path
+        d="M60 54 C60 36 74 32 84 26"
+        stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" fill="none"
+      />
+      <circle cx="88" cy="23" r="9" fill="none" stroke="var(--accent)" stroke-width="1" opacity="0.35" />
+      <circle cx="88" cy="23" r="5" fill="var(--text-primary)" />
+    </svg>
     <p class="wb-eyebrow">按你现在卡住的地方找书</p>
     <h1 class="wb-title">先说你最近怎么了，<br />再给你一本读得下去的。</h1>
     <p class="wb-lead">
