@@ -73,7 +73,39 @@ function goBack(): void {
         @click="cycleTheme"
       >{{ THEME_LABEL[theme] }}</button>
     </div>
-    <router-link class="brand" to="/">BookRx</router-link>
+    <router-link class="brand" to="/">
+      <!--
+        品牌标记：与 public/favicon.svg 同一套图形语言（翻开的书压在处方笺横线上）。
+        区别是这里**去底**：favicon 的米色圆角底放在深色导航条上会像一块贴纸。
+        书页走 currentColor（跟随主题文字），横线走 --accent（跟随主题强调色），
+        一套 SVG 同时适配浅色 / 深色，不需要两套资源。
+        viewBox 收紧到图形外沿留 1px，避免 32×32 的旧框让图标显得比文字小一圈。
+        aria-hidden：旁边已有 "BookRx" 文字，图标是装饰，读屏不必重复念。
+      -->
+      <svg
+        class="brand-mark"
+        viewBox="7 8.5 18 18"
+        width="24"
+        height="24"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          d="M9 10.5h6.5v11H9z M16.5 10.5H23v11h-6.5z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M9 25h14"
+          stroke="var(--accent)"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </svg>
+      <span>BookRx</span>
+    </router-link>
     <nav class="header-nav" aria-label="主导航">
       <router-link v-if="!isBooks" class="nav-link" to="/books">书库</router-link>
       <router-link v-if="!isLibrary" class="nav-link" to="/library">书架</router-link>
@@ -147,9 +179,19 @@ function goBack(): void {
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* 与导航项同一触控高度，图标引入后整条头部的基线与之前一致 */
+  min-height: 44px;
   color: var(--text-primary);
   font-weight: 600;
   text-decoration: none;
+}
+
+.brand-mark {
+  flex: 0 0 auto;
+  display: block;
 }
 
 .header-nav {
